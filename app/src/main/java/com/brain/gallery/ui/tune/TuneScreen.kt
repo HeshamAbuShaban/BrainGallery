@@ -230,6 +230,12 @@ fun TuneScreen(onOpenBrain: () -> Unit, vm: TuneViewModel = hiltViewModel()) {
                 preview = { if (it < 0.2f) "Replays rank almost as usual" else "Recently watched clips sink" }) {
                 vm.update(cfg.copy(mood = "Custom", tuning = cfg.tuning.copy(replayPenalty = it)))
             }
+            SliderRow("Shown-lately fatigue", "${(cfg.tuning.fatigueWeight * 100).toInt()}%", 0f, 2f, 20,
+                cfg.tuning.fatigueWeight,
+                help = "Cost of mere exposure: clips served often and never chosen sink, across launches.",
+                preview = { if (it < 0.1f) "The same clips may reopen every session" else "What you ignored lately steps back" }) {
+                vm.update(cfg.copy(mood = "Custom", tuning = cfg.tuning.copy(fatigueWeight = it)))
+            }
             SliderRow("Variety", "${(cfg.tuning.variety * 100).toInt()}%", 0f, 1f, 10,
                 cfg.tuning.variety,
                 help = "How strongly the reel avoids the same category twice in a row.",

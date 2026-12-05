@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.brain.gallery.data.local.BrainDatabase
 import com.brain.gallery.data.library.LibraryCommandExecutor
+import com.brain.gallery.domain.engine.ReelMemory
 import com.brain.gallery.data.local.NotInterestedEntity
 import com.brain.gallery.data.local.WatchEventEntity
 import com.brain.gallery.data.brain.AttentionPolicy
@@ -58,6 +59,11 @@ class FeedViewModel @Inject constructor(
     // runs thin. Session-scoped on purpose — a fresh app run may revisit.
     private val servedIds = LinkedHashSet<Long>()
 
+    private companion object {
+        /** app_kv key of the cross-session served memory. */
+        const val REEL_MEMORY_KEY = "reel.memory"
+    }
+
     /** Session-scoped playback speed: what you set on clip 1 is what clip 40 plays at. */
     var playbackSpeed by mutableStateOf(1f)
         private set
@@ -104,6 +110,10 @@ class FeedViewModel @Inject constructor(
                     val cfg = payload[2] as EngineSettings
                     _showWhy.value = cfg.showWhy
                     val suppressed = suppressionSet(videos, notInterested)
+                    // A rejected clip leaves the running reel now, not after the
+                    // next composition finishes.
+                    val kept = _feed.value.filter { it.video.id !in suppressed }
+                    if (kept.size != _feed.value.size) _feed.value = kept
 
                     // The signature covers only what legitimately reshapes a
                     // running reel: membership (clips added or removed),
@@ -112,8 +122,10 @@ class FeedViewModel @Inject constructor(
                     // composition — the reel under the viewer's thumb is
                     // never torn down mid-watch. Its entity snapshots still
                     // refresh in place, so the heart and metadata stay true.
+                    // The suppression set hashes exactly: two different sets
+                    // of the same size are different feeds.
                     val sig = "${videos.size}:${videos.sumOf { it.id }}:${videos.sumOf { it.dateAddedSec }}" +
-                        "|${suppressed.size}|${cfg.tuning.hashCode()}|${cfg.mood}|$nonce"
+                        "|${suppressed.hashCode()}|${cfg.tuning.hashCode()}|${cfg.mood}|$nonce"
                     if (sig == lastSig) {
                         refreshInPlace(videos)
                         return@collect
@@ -123,19 +135,31 @@ class FeedViewModel @Inject constructor(
 
                     // Scoring a whole library is real work — keep it off the
                     // main thread so the seam between batches never janks.
-                    val composed = withContext(Dispatchers.Default) {
+                    val batch = withContext(Dispatchers.Default) {
+                        val now = System.currentTimeMillis()
+                        val memory = ReelMemory.parse(db.supportDao().get(REEL_MEMORY_KEY))
                         val events = db.watchDao().recent()
                         // This composition reads the freshest profile; a watch
                         // under it re-ranks the NEXT composition, never this one.
+                        // Rejections are folded in as evidence, so a "not
+                        // interested" teaches against its kind, not just itself.
                         _taste.value = runCatching { tasteStore.load() }
                             .getOrDefault(TasteProfile())
-                        composer.compose(
+                            .withRejections(videos.filter { it.id in notInterested })
+                        val batch = composer.compose(
                             videos, events, suppressed,
-                            tuning = cfg.tuning, exclude = servedIds.toSet(),
-                            taste = _taste.value)
+                            tuning = cfg.tuning,
+                            exclude = servedIds + memory.freshExcludes(now),
+                            taste = _taste.value,
+                            servedAt = memory.servedAt,
+                            nowMs = now)
+                        servedIds.addAll(batch.map { it.video.id })
+                        db.supportDao().put(
+                            REEL_MEMORY_KEY,
+                            memory.recorded(batch.map { it.video.id }, now).json())
+                        batch
                     }
-                    servedIds.addAll(composed.map { it.video.id })
-                    _feed.value = composed
+                    _feed.value = batch
                     _loading.value = false
                 }
         }

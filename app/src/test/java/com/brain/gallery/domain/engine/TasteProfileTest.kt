@@ -200,4 +200,23 @@ class TasteProfileTest {
         val why = composer.score(video(1), emptySet(), 12, FeedTuning(), thin).reason
         assertFalse("reason was '$why'", why.contains("keep watching"))
     }
+
+    @Test
+    fun `a rejected clip teaches against its kind, not just itself`() {
+        val rejected = video(1, category = "family", folder = "Camera")
+        val sibling = video(2, category = "family", folder = "Camera")
+        val other = video(3, category = "music", folder = "Music")
+        val taught = TasteProfile().withRejections(listOf(rejected))
+        assertTrue(taught.affinityFor(sibling) < 0.5f)
+        assertEquals(0.5f, taught.affinityFor(other), 0.0001f)
+        // The notebook itself is untouched: rejections are derived, not learned.
+        assertTrue(TasteProfile().buckets.isEmpty())
+    }
+
+    @Test
+    fun `rejection evidence never condemns a whole duration class`() {
+        val short = video(1, durationMs = 10_000)
+        val taught = TasteProfile().withRejections(listOf(short))
+        assertEquals(0.5f, taught.affinity("dur:short"), 0.0001f)
+    }
 }

@@ -114,6 +114,33 @@ data class TasteProfile(
         put("buckets", bs)
     }.toString()
 
+    /**
+     * The not-interested list as evidence, not just a blocklist.
+     *
+     * A rejected clip teaches against the attributes it carries (category,
+     * person, folder) so its siblings sink too — otherwise "not interested"
+     * only ever hid the exact clip and the same kind of thing kept coming.
+     * Deliberately not folded into duration: rejecting one short clip should
+     * not condemn every quick hit. Derived at compose time from the durable
+     * not_interested table, so the notebook itself stays exactly-once.
+     */
+    fun withRejections(rejected: List<VideoEntity>, evidence: Float = REJECT_EVIDENCE): TasteProfile {
+        if (rejected.isEmpty()) return this
+        val out = buckets.toMutableMap()
+        rejected.forEach { v ->
+            val keys = buildList {
+                if (v.category.isNotBlank()) add("cat:${v.category}")
+                if (v.personId >= 0) add("person:${v.personId}")
+                if (v.folderName.isNotBlank()) add("folder:${v.folderName}")
+            }
+            keys.forEach { k ->
+                val b = out[k] ?: Bucket(0f, 0f, 0L)
+                out[k] = b.copy(dislikes = b.dislikes + evidence)
+            }
+        }
+        return copy(buckets = out)
+    }
+
     companion object {
         /** Watched most of the way = the viewer chose this. */
         const val LIKE_FRACTION = 0.7f
@@ -121,6 +148,8 @@ data class TasteProfile(
         const val DISLIKE_FRACTION = 0.2f
         /** Neutral-evidence weight per bucket — thin evidence stays near 0.5. */
         const val SHRINK = 6f
+        /** Dislike evidence one rejected clip adds to each of its attributes. */
+        const val REJECT_EVIDENCE = 3f
         /** Bucket half-life in days; taste is a moving thing. */
         const val HALF_LIFE_DAYS = 21.0
         /** Shorter than this and a clip is "a quick hit" for the length bucket. */

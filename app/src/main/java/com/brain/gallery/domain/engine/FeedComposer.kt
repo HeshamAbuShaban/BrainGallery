@@ -34,7 +34,10 @@ class FeedComposer @Inject constructor() {
         tuning: FeedTuning = FeedTuning(),
         exclude: Set<Long> = emptySet(),
         taste: TasteProfile = TasteProfile(),
-        random: Random = Random.Default
+        random: Random = Random.Default,
+        /** id → last served (epoch ms), from [ReelMemory]. */
+        servedAt: Map<Long, Long> = emptyMap(),
+        nowMs: Long = System.currentTimeMillis()
     ): List<FeedItem> {
         if (videos.isEmpty()) return emptyList()
         val base = videos.filter { it.id !in suppressed }
@@ -55,13 +58,20 @@ class FeedComposer @Inject constructor() {
         // what is left unseen leads, then the served clips return as a
         // second pass behind them.
         val unseen = base.filter { it.id !in exclude }
-        if (unseen.size >= limit / 2) return reel(unseen, recentIds, hour, tuning, taste, limit, random, replayCounts)
+        if (unseen.size >= limit / 2) return reel(
+            unseen, recentIds, hour, tuning, taste, limit, random, replayCounts, servedAt, nowMs)
 
-        val head = reel(unseen, recentIds, hour, tuning, taste, limit, random, replayCounts)
+        val head = reel(
+            unseen, recentIds, hour, tuning, taste, limit, random, replayCounts, servedAt, nowMs)
         val tailNeed = limit - head.size
         if (tailNeed <= 0) return head
+        // The wrap is least-recently-served first: a second pass should feel
+        // like the reel going back to what it skipped longest ago, not like
+        // the same list handed over again.
         val served = base.filter { it.id in exclude }
-        return head + reel(served, recentIds, hour, tuning, taste, tailNeed, random, replayCounts)
+            .sortedBy { servedAt[it.id] ?: 0L }
+        return head + reel(
+            served, recentIds, hour, tuning, taste, tailNeed, random, replayCounts, servedAt, nowMs)
     }
 
     /**
@@ -78,17 +88,21 @@ class FeedComposer @Inject constructor() {
         taste: TasteProfile,
         limit: Int,
         random: Random,
-        replayCounts: Map<Long, Int> = emptyMap()
+        replayCounts: Map<Long, Int> = emptyMap(),
+        servedAt: Map<Long, Long> = emptyMap(),
+        nowMs: Long = System.currentTimeMillis()
     ): List<FeedItem> {
         if (pool.isEmpty() || limit <= 0) return emptyList()
         val ranked = pool.asSequence()
             .filter { it.junkScore < t.junkCut }
-            .map { v -> score(v, recentIds, hour, t, taste, replayCounts) }
+            .map { v -> score(v, recentIds, hour, t, taste, replayCounts, servedAt, nowMs) }
             .sortedByDescending { it.score }
             .take(limit * 2)
             .toList()
 
         val out = mutableListOf<FeedItem>()
+        // The rolling window the diversity caps look at.
+        val window = ArrayDeque<VideoEntity>()
         var lastCat = ""
         for (band in ranked.chunked(t.bandSize.coerceIn(4, 60))) {
             for (item in band.shuffled(random)) {
@@ -98,17 +112,35 @@ class FeedComposer @Inject constructor() {
                 // row; the rule loosens as variety drops.
                 if (item.video.category == lastCat && random.nextFloat() < t.variety) continue
                 if (item.score < 0.25f && random.nextFloat() > t.exploreChance) continue
+                // A person or folder may not own the whole window. Loose at
+                // low variety, a hard cap when variety is at full. Only the
+                // band pass enforces it; the fill below is the safety net.
+                if (t.variety > 0f && crowded(item.video, window) &&
+                    random.nextFloat() < t.variety) continue
                 out += item
                 lastCat = item.video.category
+                window.addLast(item.video)
+                if (window.size > DIVERSITY_WINDOW) window.removeFirst()
             }
             if (out.size >= limit) break
         }
-        // Fill any remainder without the cleanse rule, still unordered.
+        // Fill any remainder without the cleanse rule, still unordered: a
+        // short reel is worse than a repeated category, so the rules above
+        // only shape the order, they never truncate the batch.
         if (out.size < limit) for (item in ranked.shuffled(random)) {
             if (out.size >= limit) break
             if (out.none { it.video.id == item.video.id }) out += item
         }
         return out
+    }
+
+    /** Would one more of this clip's person/folder overfill the window? */
+    private fun crowded(v: VideoEntity, window: ArrayDeque<VideoEntity>): Boolean {
+        val samePerson = if (v.personId >= 0)
+            window.count { it.personId == v.personId } else 0
+        val sameFolder = if (v.folderName.isNotBlank())
+            window.count { it.folderName == v.folderName } else 0
+        return samePerson >= PERSON_CAP || sameFolder >= FOLDER_CAP
     }
 
     /** Internal, not private: the ranking is exactly what unit tests must pin. */
@@ -118,7 +150,9 @@ class FeedComposer @Inject constructor() {
         hour: Int,
         t: FeedTuning,
         taste: TasteProfile = TasteProfile(),
-        replayCounts: Map<Long, Int> = emptyMap()
+        replayCounts: Map<Long, Int> = emptyMap(),
+        servedAt: Map<Long, Long> = emptyMap(),
+        nowMs: Long = System.currentTimeMillis()
     ): FeedItem {
         var s = 0.3f // base exploration
         val why = mutableListOf<String>()
@@ -196,6 +230,16 @@ class FeedComposer @Inject constructor() {
             s *= 1f - t.replayPenalty * 0.65f
             why += "you saw this recently"
         }
+        // Fatigue: served often and recently, never chosen. Replay demotion
+        // only fires on a watch event; this is the cost of mere exposure, and
+        // it fades with time instead of resetting at launch.
+        val lastServed = servedAt[v.id]
+        if (lastServed != null && t.fatigueWeight > 0f) {
+            val freshness = (1f - (nowMs - lastServed).toFloat() /
+                ReelMemory.KEEP_MS).coerceIn(0f, 1f)
+            if (freshness > 0f) s *= 1f - 0.5f * t.fatigueWeight.coerceAtMost(2f) * freshness
+            if (freshness > 0.9f) why += "shown a lot lately"
+        }
         // Rewatch: the loudest yes — coming back to a clip after it ended
         // outweighs a plain completion. Capped so one beloved clip cannot
         // own the reel. Added AFTER the anti-repeat demotion on purpose:
@@ -221,10 +265,17 @@ class FeedComposer @Inject constructor() {
      */
     private fun rescaled(raw: Float): Float = (raw / SCORE_CEILING).coerceIn(0f, 1f)
 
-    private companion object {
+    /** Internal, not private: the caps and ceiling are what tests must pin. */
+    internal companion object {
         val ENERGY_CATEGORIES = setOf("music", "sport", "gaming", "dance", "celebration")
         /** Realistic everyday ceiling of the raw sum; see [rescaled]. */
         const val SCORE_CEILING = 1.4f
+        /** How many recent items the person/folder caps look at. */
+        const val DIVERSITY_WINDOW = 12
+        /** At most this many of one person's clips inside the window. */
+        const val PERSON_CAP = 3
+        /** At most this many of one folder's clips inside the window. */
+        const val FOLDER_CAP = 4
 
         /**
          * Which reasons reach the card when there are more than two. The
@@ -249,7 +300,8 @@ class FeedComposer @Inject constructor() {
             "fits the morning" to 11,
             "fits the evening" to 11,
             "with people" to 12,
-            "you saw this recently" to 13
+            "you saw this recently" to 13,
+            "shown a lot lately" to 14
         )
     }
 

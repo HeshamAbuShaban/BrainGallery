@@ -50,6 +50,12 @@ data class FeedTuning(
     val qualityWeight: Float = 1f,
     /** 0 = replays rank as usual, 1 = anything seen this session sinks hard. */
     val replayPenalty: Float = 0.65f,
+    /**
+     * Cost of mere exposure: a clip served recently and never chosen sinks.
+     * Distinct from [replayPenalty], which needs an actual watch event; this
+     * one remembers across launches and fades over weeks.
+     */
+    val fatigueWeight: Float = 1f,
     /** Clips whose junkScore reaches this never enter the reel at all. */
     val junkCut: Float = 0.85f,
     /** How many clips one composed reel holds. */
@@ -73,6 +79,7 @@ data class FeedTuning(
         put("tasteWeight", tasteWeight.toDouble())
         put("qualityWeight", qualityWeight.toDouble())
         put("replayPenalty", replayPenalty.toDouble())
+        put("fatigueWeight", fatigueWeight.toDouble())
         put("junkCut", junkCut.toDouble())
         put("feedLength", feedLength)
         put("bandSize", bandSize)
@@ -96,6 +103,7 @@ data class FeedTuning(
                     tasteWeight = o.optDouble("tasteWeight", 1.0).toFloat(),
                     qualityWeight = o.optDouble("qualityWeight", 1.0).toFloat(),
                     replayPenalty = o.optDouble("replayPenalty", 0.65).toFloat(),
+                    fatigueWeight = o.optDouble("fatigueWeight", 1.0).toFloat(),
                     junkCut = o.optDouble("junkCut", 0.85).toFloat(),
                     feedLength = o.optInt("feedLength", 60),
                     bandSize = o.optInt("bandSize", 12),
