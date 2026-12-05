@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -53,6 +54,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.brain.gallery.R
 import com.brain.gallery.data.local.VideoEntity
 import com.brain.gallery.data.local.PhotoEntity
 import com.brain.gallery.ui.components.FavIcon
@@ -346,7 +348,7 @@ fun SearchScreen(
                                         .align(Alignment.TopEnd)
                                         .padding(6.dp),
                                     size = 14.dp,
-                                    contentDescription = "favorite")
+                                    contentDescription = stringResource(R.string.action_favorite))
                             }
                         }
                     }

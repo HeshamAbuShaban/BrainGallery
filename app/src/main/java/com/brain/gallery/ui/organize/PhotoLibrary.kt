@@ -50,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
@@ -69,6 +70,7 @@ import android.net.Uri
 import android.os.Build
 import android.widget.ImageView
 import coil.compose.AsyncImage
+import com.brain.gallery.R
 import com.brain.gallery.data.local.PhotoEntity
 import com.brain.gallery.ui.components.FavButton
 import com.brain.gallery.ui.components.ShimmerBar
@@ -319,7 +321,7 @@ fun PhotoViewer(
                 onClose()
             }, modifier = Modifier.glass(CircleShape, Glass.pane(Accent)).size(38.dp)) {
                 Icon(Icons.Default.Close,
-                    "Close", tint = Text1, modifier = Modifier.size(18.dp))
+                    stringResource(R.string.action_close), tint = Text1, modifier = Modifier.size(18.dp))
             }
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End) {
@@ -415,22 +417,21 @@ fun PhotoViewer(
                     size = 22.dp,
                     tapTarget = 46.dp,
                     activeColor = Pink,
-                    tint = Text1,
-                    contentDescription = "Favorite"
+                    tint = Text1
                 )
                 IconButton(onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     onDelete()
                 }, modifier = Modifier.glass(CircleShape, Glass.pane(Accent)).size(46.dp)) {
                     Icon(Icons.Default.Delete,
-                        "Delete", tint = Text1, modifier = Modifier.size(22.dp))
+                        stringResource(R.string.action_delete), tint = Text1, modifier = Modifier.size(22.dp))
                 }
                 IconButton(onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     sharePhoto(ctx, photo)
                 }, modifier = Modifier.glass(CircleShape, Glass.pane(Accent)).size(46.dp)) {
                     Icon(Icons.Default.Share,
-                        "Share", tint = Text1, modifier = Modifier.size(22.dp))
+                        stringResource(R.string.action_share), tint = Text1, modifier = Modifier.size(22.dp))
                 }
             }
         }

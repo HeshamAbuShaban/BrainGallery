@@ -263,8 +263,7 @@ fun GroupDetail(
                         modifier = Modifier.align(Alignment.TopEnd),
                         size = 15.dp,
                         tapTarget = 30.dp,
-                        tint = Color.White.copy(alpha = 0.8f),
-                        contentDescription = if (v.isFavorite) "Unfavorite" else "Favorite"
+                        tint = Color.White.copy(alpha = 0.8f)
                     )
                 }
             }

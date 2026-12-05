@@ -18,11 +18,19 @@
     <string name="action_delete">Delete</string>
     <string name="action_favorite">Favorite</string>
     <string name="action_unfavorite">Unfavorite</string>
+    <string name="action_previous">Previous</string>
+    <string name="action_next">Next</string>
+    <string name="action_grow_from_this">Grow from this</string>
+    <string name="library_actions">Library actions</string>
+    <string name="group_actions">Group actions</string>
 
     <!-- The reel's rail. -->
     <string name="rail_more_like_this">More like this</string>
     <string name="rail_speed">Playback speed</string>
     <string name="rail_menu">Clip actions</string>
+
+    <string name="video_thumb_description">%1$s, %2$s</string>
+    <string name="video_thumb_description_favorite">%1$s, %2$s, favorite</string>
 
     <!-- Brain and Tune. -->
     <string name="open_brain">Engine and diagnostics</string>

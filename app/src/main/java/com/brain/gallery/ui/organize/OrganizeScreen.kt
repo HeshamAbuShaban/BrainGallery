@@ -63,6 +63,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -78,6 +79,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.IntentSenderRequest
 import android.app.Activity
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.brain.gallery.R
 import com.brain.gallery.data.local.PersonEntity
 import com.brain.gallery.domain.organize.Album
 import com.brain.gallery.domain.organize.GroupKind
@@ -191,13 +193,13 @@ fun OrganizeScreen(
                 }
                 IconButton(onClick = onOpenBrain,
                     modifier = Modifier.glass(CircleShape, Glass.pane(Accent)).size(40.dp)) {
-                    Icon(Icons.Default.BugReport, "Brain", tint = Text1,
+                    Icon(Icons.Default.BugReport, stringResource(R.string.open_brain), tint = Text1,
                         modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(8.dp))
                 IconButton(onClick = { menuOpen = true },
                     modifier = Modifier.glass(CircleShape, Glass.pane(Accent)).size(40.dp)) {
-                    Icon(Icons.Default.MoreHoriz, "Library actions", tint = Text1,
+                    Icon(Icons.Default.MoreHoriz, stringResource(R.string.library_actions), tint = Text1,
                         modifier = Modifier.size(18.dp))
                 }
             }
@@ -531,7 +533,7 @@ fun GroupCardFull(
             .background(Color.Black.copy(alpha = 0.55f), CircleShape)
             .clickable { menu = true; haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
             .size(26.dp), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.MoreHoriz, "Group actions", tint = Color.White,
+            Icon(Icons.Default.MoreHoriz, stringResource(R.string.group_actions), tint = Color.White,
                 modifier = Modifier.size(16.dp))
         }
         if (g.splitSuggested || g.nameCollision != null) {

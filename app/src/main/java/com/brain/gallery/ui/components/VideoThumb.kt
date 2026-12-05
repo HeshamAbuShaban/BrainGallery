@@ -28,6 +28,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,6 +44,7 @@ import coil.decode.VideoFrameDecoder
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.videoFrameMillis
+import com.brain.gallery.R
 import com.brain.gallery.data.local.VideoEntity
 import com.brain.gallery.ui.components.FavIcon
 import com.brain.gallery.ui.glass.Glass
@@ -58,13 +66,29 @@ fun VideoThumb(
     val ctx = LocalContext.current
     val loader = ctx.imageLoader // single app-level cache, not one per cell
     var dragX by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val click = onClick
+    val longClick = onLongClick
+    val duration = fmtDur(video.durationMs)
+    val description = stringResource(
+        if (video.isFavorite) R.string.video_thumb_description_favorite
+        else R.string.video_thumb_description,
+        video.displayName, duration
+    )
     Box(modifier
         .offset { androidx.compose.ui.unit.IntOffset(dragX.roundToInt(), 0) }
         .glass(CardShape, Glass.pane(Accent))
         .then(
-            if (onClick != null || onLongClick != null)
-                Modifier.combinedClickable(onClick = { onClick?.invoke() },
-                    onLongClick = { onLongClick?.invoke() })
+            if (click != null || longClick != null)
+                Modifier.combinedClickable(onClick = { click?.invoke() },
+                    onLongClick = { longClick?.invoke() })
+                    // One node for TalkBack: the cell's own name and length,
+                    // never a bare "button" followed by a stray duration.
+                    .clearAndSetSemantics {
+                        contentDescription = description
+                        role = Role.Button
+                        if (click != null) onClick { click(); true }
+                        if (longClick != null) onLongClick { longClick(); true }
+                    }
             else Modifier
         )        ) {
         // Dead files (0 bytes / 0 duration) have no frame to show; a placeholder

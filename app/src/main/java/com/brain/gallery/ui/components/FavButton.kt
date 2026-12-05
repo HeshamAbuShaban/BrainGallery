@@ -28,6 +28,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.brain.gallery.R
 import com.brain.gallery.ui.hero.rememberReducedMotion
 import com.brain.gallery.ui.theme.Pink
 
@@ -119,8 +121,10 @@ fun FavButton(
     tapTarget: Dp = 44.dp,
     activeColor: Color = Pink,
     tint: Color = Color.White,
-    contentDescription: String? = if (favorite) "Unfavorite" else "Favorite"
+    contentDescription: String? = null
 ) {
+    val resolvedDescription = contentDescription ?: stringResource(
+        if (favorite) R.string.action_unfavorite else R.string.action_favorite)
     val haptics = LocalHapticFeedback.current
     IconButton(
         onClick = {
@@ -137,7 +141,7 @@ fun FavButton(
             size = size,
             activeColor = activeColor,
             tint = tint,
-            contentDescription = contentDescription
+            contentDescription = resolvedDescription
         )
     }
 }

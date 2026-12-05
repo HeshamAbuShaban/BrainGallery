@@ -173,12 +173,11 @@ fun SpotlightPlayer(
                     onToggle = { onFav(video) },
                     modifier = Modifier.size(38.dp),
                     size = 22.dp,
-                    tapTarget = 38.dp,
-                    contentDescription = if (video.isFavorite) "Unfavorite" else "Favorite"
+                    tapTarget = 38.dp
                 )
                 IconButton(onClick = { ShareHelper.share(ctx, video) },
                     modifier = Modifier.size(38.dp)) {
-                    Icon(Icons.Default.Share, "Share", tint = Color.White,
+                    Icon(Icons.Default.Share, stringResource(R.string.action_share), tint = Color.White,
                         modifier = Modifier.size(20.dp))
                 }
             }
@@ -191,7 +190,7 @@ fun SpotlightPlayer(
             Row(horizontalArrangement = Arrangement.spacedBy(28.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (hasPrev) {
-                    Icon(Icons.Default.SkipPrevious, "Previous",
+                    Icon(Icons.Default.SkipPrevious, stringResource(R.string.action_previous),
                         tint = Color.White.copy(alpha = 0.8f),
                         modifier = Modifier.size(38.dp)
                             .clickable { onPrev(); tick++ })
@@ -207,7 +206,7 @@ fun SpotlightPlayer(
                         null, tint = Color.White, modifier = Modifier.size(36.dp))
                 }
                 if (hasNext) {
-                    Icon(Icons.Default.SkipNext, "Next",
+                    Icon(Icons.Default.SkipNext, stringResource(R.string.action_next),
                         tint = Color.White.copy(alpha = 0.8f),
                         modifier = Modifier.size(38.dp)
                             .clickable { onNext(); tick++ })
@@ -245,7 +244,7 @@ fun SpotlightPlayer(
                             items(similar, key = { it.id }) { s ->
                                 Box {
                                     VideoThumb(s, Modifier.size(104.dp, 142.dp)) { onPick(s) }
-                                    Icon(Icons.Default.AutoAwesome, "Grow from this",
+                                    Icon(Icons.Default.AutoAwesome, stringResource(R.string.action_grow_from_this),
                                         tint = Cyan, modifier = Modifier.align(Alignment.BottomEnd)
                                             .padding(5.dp).size(14.dp)
                                             .clickable { onMoreLikeThis(s) })

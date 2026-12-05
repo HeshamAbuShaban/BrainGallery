@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.res.stringResource
+import com.brain.gallery.R
 import com.brain.gallery.ui.theme.PALETTES
 import com.brain.gallery.ui.theme.inkOn
 import com.brain.gallery.ui.theme.ChipFill
@@ -122,7 +124,7 @@ fun TuneScreen(onOpenBrain: () -> Unit, vm: TuneViewModel = hiltViewModel()) {
             }
             androidx.compose.material3.IconButton(onClick = onOpenBrain,
                 modifier = Modifier.glass(CircleShape, Glass.pane(Accent)).size(38.dp)) {
-                androidx.compose.material3.Icon(Icons.Default.BugReport, "Engine & diagnostics",
+                androidx.compose.material3.Icon(Icons.Default.BugReport, stringResource(R.string.open_brain),
                     tint = Text1, modifier = Modifier.size(18.dp))
             }
         }
