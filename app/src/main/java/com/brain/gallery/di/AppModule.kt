@@ -13,6 +13,7 @@ import com.brain.gallery.data.local.MIGRATION_8_9
 import com.brain.gallery.data.local.MIGRATION_9_10
 import com.brain.gallery.data.local.MIGRATION_10_11
 import com.brain.gallery.data.local.MIGRATION_11_12
+import com.brain.gallery.data.local.MIGRATION_12_13
 import com.brain.gallery.data.search.FtsSchema
 import dagger.Module
 import dagger.Provides
@@ -30,7 +31,7 @@ object AppModule {
             .addMigrations(
                 MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
                 MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
-                MIGRATION_11_12)
+                MIGRATION_11_12, MIGRATION_12_13)
             // Fresh installs: Room builds its own tables; the FTS search index
             // is not one of them, so it is created (and filled) right here.
             .addCallback(object : RoomDatabase.Callback() {

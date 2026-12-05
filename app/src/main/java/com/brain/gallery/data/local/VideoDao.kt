@@ -75,6 +75,10 @@ interface VideoDao {
     @Query("UPDATE videos SET isFavorite = :fav WHERE id = :id")
     suspend fun setFavorite(id: Long, fav: Boolean)
 
+    /** Null when the row is gone; the executor treats that as NotFound. */
+    @Query("SELECT isFavorite FROM videos WHERE id = :id")
+    suspend fun favorite(id: Long): Boolean?
+
     @Query("DELETE FROM videos WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
 

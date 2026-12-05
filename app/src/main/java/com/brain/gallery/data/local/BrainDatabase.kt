@@ -19,7 +19,7 @@ import com.brain.gallery.data.search.SearchFtsDao
         PhotoEntity::class,
         IdentityLessonEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 abstract class BrainDatabase : RoomDatabase() {

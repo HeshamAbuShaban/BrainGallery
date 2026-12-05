@@ -57,10 +57,12 @@ data class GroupOverrideEntity(
     val updatedAt: Long = 0
 )
 
-/** Set while the user is picking several clips at once. */
-@Entity(tableName = "selection")
+/** Set while the user is picking several items at once. Typed: a photo and a
+ *  video can be picked together and never collide on id. */
+@Entity(tableName = "selection", primaryKeys = ["mediaType", "mediaId"])
 data class SelectionEntity(
-    @PrimaryKey val videoId: Long,
+    val mediaType: Int,
+    val mediaId: Long,
     val pickedAt: Long = 0
 )
 
@@ -132,7 +134,10 @@ interface SupportDao {
     suspend fun assignToAlbum(ids: List<Long>, albumId: Long)
 
     // ---- multi-select ----
-    @Query("SELECT videoId FROM selection")
+    @Query("SELECT * FROM selection")
+    fun observeSelectionRows(): Flow<List<SelectionEntity>>
+
+    @Query("SELECT mediaId FROM selection WHERE mediaType = 0")
     fun observeSelection(): Flow<List<Long>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -141,6 +146,6 @@ interface SupportDao {
     @Query("DELETE FROM selection")
     suspend fun clearSelection()
 
-    @Query("DELETE FROM selection WHERE videoId = :id")
-    suspend fun unpick(id: Long)
+    @Query("DELETE FROM selection WHERE mediaType = :mediaType AND mediaId = :id")
+    suspend fun unpick(mediaType: Int, id: Long)
 }

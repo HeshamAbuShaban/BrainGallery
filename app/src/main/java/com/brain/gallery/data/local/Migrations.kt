@@ -193,3 +193,23 @@ val MIGRATION_11_12 = object : Migration(11, 12) {
         db.execSQL("ALTER TABLE videos ADD COLUMN `transcriptTried` INTEGER")
     }
 }
+
+/**
+ * Selection becomes typed: a photo and a video can be picked together and
+ * never collide on id. Existing picks are all videos (mediaType 0).
+ */
+val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE selection RENAME TO selection_old")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `selection` (`mediaType` INTEGER NOT NULL, " +
+                "`mediaId` INTEGER NOT NULL, `pickedAt` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`mediaType`, `mediaId`))"
+        )
+        db.execSQL(
+            "INSERT OR IGNORE INTO selection (mediaType, mediaId, pickedAt) " +
+                "SELECT 0, videoId, pickedAt FROM selection_old"
+        )
+        db.execSQL("DROP TABLE selection_old")
+    }
+}

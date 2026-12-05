@@ -7,6 +7,11 @@ import android.provider.MediaStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.brain.gallery.data.local.BrainDatabase
+import com.brain.gallery.data.library.LibraryCommandExecutor
+import com.brain.gallery.domain.library.CommandResult
+import com.brain.gallery.domain.library.LibraryCommand
+import com.brain.gallery.domain.library.MediaRef
+import com.brain.gallery.domain.library.MediaType
 import com.brain.gallery.data.local.PhotoEntity
 import com.brain.gallery.data.local.PersonEntity
 import com.brain.gallery.data.local.VideoEntity
@@ -74,6 +79,7 @@ class OrganizeViewModel @Inject constructor(
     private val battery: BatteryOptims,
     private val store: SettingsStore,
     private val indexer: SearchIndexer,
+    private val executor: LibraryCommandExecutor,
     @ApplicationContext private val ctx: android.content.Context
 ) : ViewModel() {
     private val _groups = MutableStateFlow<List<SmartGroup>>(emptyList())
@@ -270,25 +276,57 @@ class OrganizeViewModel @Inject constructor(
     private val _selection = MutableStateFlow<Set<Long>>(emptySet())
     val selection: StateFlow<Set<Long>> = _selection
 
+    /** The typed selection, videos and photos together. */
+    private val _pickedRefs = MutableStateFlow<Set<MediaRef>>(emptySet())
+    val pickedRefs: StateFlow<Set<MediaRef>> = _pickedRefs
+
+    /** The last command's per-item verdict, for the selection bar's line. */
+    private val _lastResult = MutableStateFlow<CommandResult?>(null)
+    val lastResult: StateFlow<CommandResult?> = _lastResult
+
     init {
         refreshProsody()
         viewModelScope.launch {
-            db.supportDao().observeSelection().collect { ids ->
-                _selection.value = ids.toSet()
+            db.supportDao().observeSelectionRows().collect { rows ->
+                val refs = rows.mapNotNull { row ->
+                    MediaType.fromStorage(row.mediaType)?.let { MediaRef(it, row.mediaId) }
+                }.toSet()
+                _pickedRefs.value = refs
+                _selection.value = refs.filter { it.type == MediaType.VIDEO }.map { it.id }.toSet()
             }
         }
     }
 
-    fun togglePick(videoId: Long) {
+    fun togglePick(videoId: Long) = togglePick(MediaRef(MediaType.VIDEO, videoId))
+
+    fun togglePick(ref: MediaRef) {
         viewModelScope.launch(Dispatchers.IO) {
-            if (videoId in _selection.value) db.supportDao().unpick(videoId)
-            else db.supportDao().pick(
-                com.brain.gallery.data.local.SelectionEntity(videoId, System.currentTimeMillis())
-            )
+            if (ref in _pickedRefs.value) {
+                db.supportDao().unpick(ref.type.storage, ref.id)
+            } else {
+                db.supportDao().pick(
+                    com.brain.gallery.data.local.SelectionEntity(
+                        ref.type.storage, ref.id, System.currentTimeMillis())
+                )
+            }
         }
     }
 
-    fun clearPicks() { viewModelScope.launch(Dispatchers.IO) { db.supportDao().clearSelection() } }
+    fun clearPicks() {
+        _lastResult.value = null
+        viewModelScope.launch(Dispatchers.IO) { db.supportDao().clearSelection() }
+    }
+
+    /** The one favorite verb: desired state, typed refs, per-item verdict. */
+    fun setFavorite(refs: List<MediaRef>, favorite: Boolean) {
+        if (refs.isEmpty()) return
+        viewModelScope.launch {
+            val result = executor.execute(LibraryCommand.SetFavorite(refs, favorite))
+            _lastResult.value = result
+        }
+    }
+
+    fun dismissResult() { _lastResult.value = null }
 
     /** Move the current selection into [group]; empty string hands them back. */
     fun moveSelectionToGroup(group: String) {
@@ -675,7 +713,12 @@ class OrganizeViewModel @Inject constructor(
     }
 
     fun toggleFav(v: VideoEntity) {
-        viewModelScope.launch { db.videoDao().setFavorite(v.id, !v.isFavorite) }
+        val desired = !v.isFavorite
+        viewModelScope.launch {
+            val result = executor.execute(
+                LibraryCommand.SetFavorite(listOf(MediaRef(MediaType.VIDEO, v.id)), desired))
+            _lastResult.value = result
+        }
     }
 }
 
@@ -738,12 +781,17 @@ class SearchViewModel @Inject constructor(
     private val indexer: SearchIndexer,
     private val hasher: ContentHasher,
     private val savedState: androidx.lifecycle.SavedStateHandle,
+    private val executor: LibraryCommandExecutor,
     @ApplicationContext private val ctx: android.content.Context
 ) : ViewModel() {
     // The query survives process death: it lives in the destination's
     // SavedStateHandle, restored when the system rebuilds the back stack.
     private val _q = MutableStateFlow(savedState.get<String>("q") ?: "")
     val query: StateFlow<String> = _q
+
+    /** The last favorite command's verdict, same shape as Organize's. */
+    private val _lastResult = MutableStateFlow<CommandResult?>(null)
+    val lastResult: StateFlow<CommandResult?> = _lastResult
     private val _results = MutableStateFlow<List<SearchHit>>(emptyList())
     private val _filter = MutableStateFlow(VoiceFilter.ALL)
     // The narrowing lenses — time, category, folder — riding on top of the
@@ -1032,10 +1080,20 @@ class SearchViewModel @Inject constructor(
         }.getOrDefault("Found a match below")
 
     fun toggleFav(v: VideoEntity) {
-        viewModelScope.launch { db.videoDao().setFavorite(v.id, !v.isFavorite) }
+        val desired = !v.isFavorite
+        viewModelScope.launch {
+            val result = executor.execute(
+                LibraryCommand.SetFavorite(listOf(MediaRef(MediaType.VIDEO, v.id)), desired))
+            _lastResult.value = result
+        }
     }
     fun togglePhotoFav(p: PhotoEntity) {
-        viewModelScope.launch { db.photoDao().setFavorite(p.id, !p.isFavorite) }
+        val desired = !p.isFavorite
+        viewModelScope.launch {
+            val result = executor.execute(
+                LibraryCommand.SetFavorite(listOf(MediaRef(MediaType.PHOTO, p.id)), desired))
+            _lastResult.value = result
+        }
     }
 
     /** The viewer's rail: same rules as the hub's, over the whole library. */
