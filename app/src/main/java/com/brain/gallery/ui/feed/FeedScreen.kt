@@ -63,6 +63,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -90,6 +93,7 @@ import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.videoFrameMillis
+import com.brain.gallery.R
 import com.brain.gallery.data.local.VideoEntity
 import com.brain.gallery.domain.engine.FeedItem
 import com.brain.gallery.ui.components.FavIcon
@@ -172,7 +176,7 @@ fun FeedScreen(
                 Spacer(Modifier.height(12.dp))
                 IconButton(onClick = { vm.refresh() },
                     modifier = Modifier.glass(CircleShape, Glass.pane(Accent))) {
-                    Icon(Icons.Default.Refresh, null, tint = Color.White)
+                    Icon(Icons.Default.Refresh, stringResource(R.string.action_refresh), tint = Color.White)
                 }
             }
         }
@@ -578,17 +582,24 @@ private fun ReelPage(
                         icon = Icons.Default.Favorite,
                         tint = Color.White,
                         count = null,
+                        description = stringResource(
+                            if (v.isFavorite) R.string.action_unfavorite else R.string.action_favorite),
                         iconContent = {
                             FavIcon(v.isFavorite, size = 27.dp,
                                 activeColor = Pink, tint = Color.White)
                         }
                     ) { onFav(); tick++; haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
-                    RailButton(Icons.Default.AutoAwesome, Cyan, null) { onSimilar() }
+                    RailButton(Icons.Default.AutoAwesome, Cyan, null,
+                        stringResource(R.string.rail_more_like_this)) { onSimilar() }
                     RailButton(Icons.Default.Speed,
                         if (speed != 1f) Yellow else Color.White,
-                        count = "${speed}x", tick = tick, onClick = onCycleSpeed)
-                    RailButton(Icons.Default.Share, Color.White, null) { ShareHelper.share(ctx, v) }
-                    RailButton(Icons.Default.MoreHoriz, Color.White, null) { onMenu() }
+                        count = "${speed}x",
+                        description = stringResource(R.string.rail_speed),
+                        tick = tick, onClick = onCycleSpeed)
+                    RailButton(Icons.Default.Share, Color.White, null,
+                        stringResource(R.string.action_share)) { ShareHelper.share(ctx, v) }
+                    RailButton(Icons.Default.MoreHoriz, Color.White, null,
+                        stringResource(R.string.rail_menu)) { onMenu() }
                 }
 
                 // Bottom caption block. These clips carry their own burned-in text
@@ -685,12 +696,18 @@ private fun RailButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     tint: Color,
     count: String?,
+    description: String,
     tick: Int = 0,
     iconContent: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        IconButton(onClick = onClick, modifier = Modifier.size(42.dp)) {
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier
+                .size(42.dp)
+                .semantics { contentDescription = description }
+        ) {
             if (iconContent != null) {
                 iconContent()
             } else {

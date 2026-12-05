@@ -49,11 +49,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import com.brain.gallery.R
 import com.brain.gallery.ui.components.FavButton
 import com.brain.gallery.ui.components.RailPrefs
 import androidx.compose.ui.text.font.FontWeight
@@ -157,7 +159,7 @@ fun SpotlightPlayer(
                 IconButton(onClick = onClose,
                     modifier = Modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape)
                         .size(38.dp)) {
-                    Icon(Icons.Default.Close, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Close, stringResource(R.string.action_close), tint = Color.White, modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {

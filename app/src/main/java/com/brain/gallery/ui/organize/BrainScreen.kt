@@ -31,11 +31,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.brain.gallery.R
 import com.brain.gallery.domain.organize.fmtSize
 import com.brain.gallery.ui.glass.Glass
 import com.brain.gallery.ui.glass.GlassSlider
@@ -399,7 +401,7 @@ private fun BrainScaffold(
             verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack,
                 modifier = Modifier.glass(CircleShape, Glass.pane(Accent)).size(38.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Text1,
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Text1,
                     modifier = Modifier.size(18.dp))
             }
             Spacer(Modifier.size(12.dp))

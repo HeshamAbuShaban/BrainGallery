@@ -14,10 +14,11 @@
 
     <application
         android:name=".BrainGalleryApp"
-        android:label="BrainGallery"
+        android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.BrainGallery"
+        android:supportsRtl="true"
         android:allowBackup="true">
         <activity
             android:name=".MainActivity"

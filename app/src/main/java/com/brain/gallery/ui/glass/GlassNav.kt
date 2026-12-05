@@ -33,6 +33,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brain.gallery.ui.theme.Accent
@@ -83,6 +85,12 @@ fun GlassNav(
 ) {
     if (tabs.isEmpty()) return
     val index = selected.coerceIn(0, tabs.lastIndex)
+    // The pill's motion math is LTR (tab 0 at the left edge), while an RTL Row
+    // draws tab 0 at the right. Rather than mirror the math, mirror the index
+    // and the finger it sees: pill rest for real tab i is slot*(count-1-i),
+    // which is exactly where tab i sits in an RTL row.
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val motionIndex = if (rtl) tabs.lastIndex - index else index
 
     val alpha = rememberGlassNavAlpha(visible)
     val trackWidth = remember { mutableStateOf(0f) }
@@ -98,7 +106,7 @@ fun GlassNav(
     val pillShape = RoundedCornerShape(percent = 50)
     val pillStyle = rememberGlassNavIndicatorStyle(style)
     val motion = rememberGlassNavIndicatorMotion(
-        selected = index,
+        selected = motionIndex,
         count = tabs.size,
         trackWidthPx = { trackWidth.value },
         selectedWidthPx = { (tabWidths[index] ?: 0).toFloat() },
@@ -124,6 +132,7 @@ fun GlassNav(
                     // viewer or reel controls underneath it.
                     if (visible <= 0.01f) return@pointerInput
                     val slop = viewConfiguration.touchSlop
+                    fun mir(x: Float) = if (rtl) trackWidth.value - x else x
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         dragX.value = null
@@ -131,7 +140,7 @@ fun GlassNav(
                         var dragging = false
                         var lastIndex = -1
                         var lastT = down.uptimeMillis
-                        var lastX = down.position.x
+                        var lastX = mir(down.position.x)
                         var smoothed = 0f
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Main)
@@ -143,7 +152,8 @@ fun GlassNav(
                                 dragging = true
                             }
                             if (dragging) {
-                                dragX.value = change.position.x
+                                val x = mir(change.position.x)
+                                dragX.value = x
                                 val w = trackWidth.value
                                 if (w > 0f && tabs.isNotEmpty()) {
                                     val slot = w / tabs.size
@@ -153,13 +163,13 @@ fun GlassNav(
                                         val dt = change.uptimeMillis - lastT
                                         if (dt >= 16L) {
                                             val perSec =
-                                                (change.position.x - lastX) / dt * 1000f / slot
+                                                (x - lastX) / dt * 1000f / slot
                                             smoothed = smoothed * 0.55f + perSec * 0.45f
                                             dragVelocity.value = smoothed
                                             lastT = change.uptimeMillis
-                                            lastX = change.position.x
+                                            lastX = x
                                         }
-                                        val i = (change.position.x / slot).toInt()
+                                        val i = (x / slot).toInt()
                                             .coerceIn(0, tabs.lastIndex)
                                         if (i != lastIndex) {
                                             lastIndex = i
@@ -177,7 +187,7 @@ fun GlassNav(
                             if (w > 0f && tabs.isNotEmpty()) {
                                 val slot = w / tabs.size
                                 if (slot > 0f) {
-                                    val i = (down.position.x / slot).toInt()
+                                    val i = (mir(down.position.x) / slot).toInt()
                                         .coerceIn(0, tabs.lastIndex)
                                     onSelect(i)
                                 }

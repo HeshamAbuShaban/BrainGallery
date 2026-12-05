@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BrainGallery</string>
+
+    <!-- Shell: the nav pill's four rooms. -->
+    <string name="nav_for_you">For You</string>
+    <string name="nav_organize">Organize</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_tune">Tune</string>
+
+    <!-- Shared actions, spoken by TalkBack when an icon has no visible label. -->
+    <string name="action_back">Back</string>
+    <string name="action_close">Close</string>
+    <string name="action_share">Share</string>
+    <string name="action_refresh">Refresh the reel</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_more">More actions</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_favorite">Favorite</string>
+    <string name="action_unfavorite">Unfavorite</string>
+
+    <!-- The reel's rail. -->
+    <string name="rail_more_like_this">More like this</string>
+    <string name="rail_speed">Playback speed</string>
+    <string name="rail_menu">Clip actions</string>
+
+    <!-- Brain and Tune. -->
+    <string name="open_brain">Engine and diagnostics</string>
+</resources>

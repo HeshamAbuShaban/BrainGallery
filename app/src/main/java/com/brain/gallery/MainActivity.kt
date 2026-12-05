@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -35,6 +36,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.ContextCompat
 import com.brain.gallery.data.service.BrainScanService
 import com.brain.gallery.ui.Routes
@@ -115,10 +118,10 @@ private fun Root(spotlight: SpotlightController) {
     var reelChrome by remember { mutableStateOf(true) }
 
     val tabs = listOf(
-        GlassTab("For You", Icons.Default.PlayArrow),
-        GlassTab("Organize", Icons.Default.GridView),
-        GlassTab("Search", Icons.Default.Search),
-        GlassTab("Tune", Icons.Default.Tune)
+        GlassTab(stringResource(R.string.nav_for_you), Icons.Default.PlayArrow),
+        GlassTab(stringResource(R.string.nav_organize), Icons.Default.GridView),
+        GlassTab(stringResource(R.string.nav_search), Icons.Default.Search),
+        GlassTab(stringResource(R.string.nav_tune), Icons.Default.Tune)
     )
 
     // Tab switches keep each tab's stack and state alive: pop to the start
@@ -146,6 +149,8 @@ private fun Root(spotlight: SpotlightController) {
         route == Routes.FEED && !reelChrome -> 0f
         else -> 1f
     }
+    // Forward slides from the trailing edge: right in LTR, left in RTL.
+    val slideDir = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
 
     Box(Modifier.fillMaxSize().background(Bg)) {
         NavHost(
@@ -157,16 +162,16 @@ private fun Root(spotlight: SpotlightController) {
             enterTransition = {
                 val fwd = Routes.rank(targetState.destination.route) >= Routes.rank(initialState.destination.route)
                 slideInHorizontally(tween(Motion.mediumMs, easing = Motion.emphasized)) {
-                    it / 6 * if (fwd) 1 else -1
+                    it / 6 * (if (fwd) 1 else -1) * slideDir
                 } + fadeIn(tween(Motion.mediumMs))
             },
             exitTransition = { fadeOut(tween(Motion.fastMs)) },
             popEnterTransition = {
-                slideInHorizontally(tween(Motion.mediumMs, easing = Motion.emphasized)) { -it / 6 } +
+                slideInHorizontally(tween(Motion.mediumMs, easing = Motion.emphasized)) { -it / 6 * slideDir } +
                         fadeIn(tween(Motion.mediumMs))
             },
             popExitTransition = {
-                slideOutHorizontally(tween(Motion.mediumMs, easing = Motion.emphasized)) { -it / 6 } +
+                slideOutHorizontally(tween(Motion.mediumMs, easing = Motion.emphasized)) { -it / 6 * slideDir } +
                         fadeOut(tween(Motion.fastMs))
             }
         ) {

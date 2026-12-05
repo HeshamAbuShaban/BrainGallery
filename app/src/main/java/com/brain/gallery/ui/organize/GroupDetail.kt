@@ -49,12 +49,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.brain.gallery.R
 import com.brain.gallery.data.local.PersonEntity
 import com.brain.gallery.data.local.VideoEntity
 import com.brain.gallery.domain.organize.GroupKind
@@ -155,7 +157,7 @@ fun GroupDetail(
                     verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onBack,
                         modifier = Modifier.glass(CircleShape, Glass.pane(Accent)).size(38.dp)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Text1,
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Text1,
                             modifier = Modifier.size(18.dp))
                     }
                     Spacer(Modifier.width(12.dp))
@@ -167,7 +169,7 @@ fun GroupDetail(
                     if (person != null) {
                         IconButton(onClick = { renameOpen = true },
                             modifier = Modifier.glass(CircleShape, Glass.pane(Accent)).size(34.dp)) {
-                            Icon(Icons.Default.Edit, null, tint = Text1,
+                            Icon(Icons.Default.Edit, stringResource(R.string.action_rename), tint = Text1,
                                 modifier = Modifier.size(15.dp))
                         }
                     }
@@ -291,7 +293,7 @@ fun GroupDetail(
         ) {
             IconButton(onClick = onBack,
                 modifier = Modifier.glass(CircleShape, Glass.pane(Accent)).size(38.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Text1,
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), tint = Text1,
                     modifier = Modifier.size(18.dp))
             }
         }

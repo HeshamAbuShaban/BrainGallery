@@ -17,7 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Delete
@@ -315,7 +315,7 @@ private fun MoveToGroupBody(
     var newName by remember { mutableStateOf("") }
     val current = video.effectiveGroup
 
-    SheetHeader(Icons.Default.ArrowBack, "Move this clip to…", onBack)
+    SheetHeader(Icons.AutoMirrored.Filled.ArrowBack, "Move this clip to…", onBack)
     if (current.isNotBlank()) {
         SheetRow(Icons.Default.Undo, "Hand it back to the brain", Text1) { onPick("") }
     }
@@ -348,7 +348,7 @@ private fun MovePersonBody(
     onBack: () -> Unit,
     onPick: (Int) -> Unit
 ) {
-    SheetHeader(Icons.Default.ArrowBack, "Move to which person?", onBack)
+    SheetHeader(Icons.AutoMirrored.Filled.ArrowBack, "Move to which person?", onBack)
     persons.sortedByDescending { counts[it.id] ?: 0 }.forEach { p ->
         Row(Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
