@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.brain.gallery.data.local.BrainDatabase
+import com.brain.gallery.data.library.LibraryCommandExecutor
 import com.brain.gallery.data.local.NotInterestedEntity
 import com.brain.gallery.data.local.WatchEventEntity
 import com.brain.gallery.data.brain.AttentionPolicy
@@ -37,6 +38,7 @@ class FeedViewModel @Inject constructor(
     private val settings: SettingsStore,
     private val tasteStore: TasteStore,
     private val tasteLearner: TasteLearner,
+    private val executor: LibraryCommandExecutor,
     @ApplicationContext private val ctx: android.content.Context
 ) : ViewModel() {
     private val _feed = MutableStateFlow<List<FeedItem>>(emptyList())
@@ -209,7 +211,11 @@ class FeedViewModel @Inject constructor(
 
     fun toggleFav(id: Long, fav: Boolean) {
         viewModelScope.launch {
-            db.videoDao().setFavorite(id, fav)
+            executor.execute(
+                com.brain.gallery.domain.library.LibraryCommand.SetFavorite(
+                    listOf(com.brain.gallery.domain.library.MediaRef(
+                        com.brain.gallery.domain.library.MediaType.VIDEO, id)),
+                    fav))
             // A considered favorite is worth more attention than an itch.
             if (fav) db.videoDao().bumpAttention(id, AttentionPolicy.FAV_BUMP, AttentionPolicy.CAP)
         }

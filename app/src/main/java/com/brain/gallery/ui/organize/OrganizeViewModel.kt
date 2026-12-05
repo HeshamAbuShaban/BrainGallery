@@ -486,7 +486,10 @@ class OrganizeViewModel @Inject constructor(
     }
 
     fun togglePhotoFav(id: Long, fav: Boolean) {
-        viewModelScope.launch { db.photoDao().setFavorite(id, fav) }
+        viewModelScope.launch {
+            _lastResult.value = executor.execute(
+                LibraryCommand.SetFavorite(listOf(MediaRef(MediaType.PHOTO, id)), fav))
+        }
     }
 
     /** Delete-with-consent for photos, same contract as the video path. */
