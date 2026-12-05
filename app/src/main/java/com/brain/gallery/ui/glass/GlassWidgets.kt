@@ -28,6 +28,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -133,6 +138,14 @@ fun GlassSegmented(
                         .weight(1f)
                         .fillMaxHeight()
                         .selectable(selected = isSelected, role = Role.Tab) { onSelect(i) }
+                        // selectable() leaves its label on a child; collapse the
+                        // cell into one named, stateful target instead.
+                        .clearAndSetSemantics {
+                            contentDescription = label
+                            role = Role.Tab
+                            selected = isSelected
+                            onClick { onSelect(i); true }
+                        }
                         .minimumInteractiveComponentSize(),
                     contentAlignment = Alignment.Center
                 ) {

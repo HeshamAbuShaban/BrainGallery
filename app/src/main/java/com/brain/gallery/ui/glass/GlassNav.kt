@@ -35,6 +35,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -268,6 +269,7 @@ private fun RowScope.GlassNavItem(
             .semantics {
                 role = Role.Tab
                 selected = isSelected
+                contentDescription = label
                 onClick(label) {
                     onClick()
                     true

@@ -63,6 +63,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -176,6 +181,8 @@ fun OrganizeScreen(
         modifier = Modifier.fillMaxSize()
     ) {
         Column(Modifier.fillMaxSize().background(Bg)) {
+            val brainDesc = stringResource(R.string.open_brain)
+            val libraryDesc = stringResource(R.string.library_actions)
             // A slim crown, fixed: name the place, then two doors. Export,
             // albums and a rescan used to be three more circles fighting the
             // title for a row that never scrolled; they live in the overflow
@@ -192,14 +199,24 @@ fun OrganizeScreen(
                         fontSize = 12.5.sp)
                 }
                 IconButton(onClick = onOpenBrain,
-                    modifier = Modifier.glass(CircleShape, Glass.pane(Accent)).size(40.dp)) {
-                    Icon(Icons.Default.BugReport, stringResource(R.string.open_brain), tint = Text1,
+                    modifier = Modifier.glass(CircleShape, Glass.pane(Accent)).size(40.dp)
+                        .clearAndSetSemantics {
+                            contentDescription = brainDesc
+                            role = Role.Button
+                            onClick { onOpenBrain(); true }
+                        }) {
+                    Icon(Icons.Default.BugReport, null, tint = Text1,
                         modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(8.dp))
                 IconButton(onClick = { menuOpen = true },
-                    modifier = Modifier.glass(CircleShape, Glass.pane(Accent)).size(40.dp)) {
-                    Icon(Icons.Default.MoreHoriz, stringResource(R.string.library_actions), tint = Text1,
+                    modifier = Modifier.glass(CircleShape, Glass.pane(Accent)).size(40.dp)
+                        .clearAndSetSemantics {
+                            contentDescription = libraryDesc
+                            role = Role.Button
+                            onClick { menuOpen = true; true }
+                        }) {
+                    Icon(Icons.Default.MoreHoriz, null, tint = Text1,
                         modifier = Modifier.size(18.dp))
                 }
             }
@@ -506,6 +523,7 @@ fun GroupCardFull(
     val g = group
     val accent = Color(g.accent)
     val haptics = LocalHapticFeedback.current
+    val groupActionsDesc = stringResource(R.string.group_actions)
     var menu by remember { mutableStateOf(false) }
     var merge by remember { mutableStateOf(false) }
     Box(Modifier
@@ -532,8 +550,17 @@ fun GroupCardFull(
         Box(Modifier.align(Alignment.TopEnd).padding(6.dp)
             .background(Color.Black.copy(alpha = 0.55f), CircleShape)
             .clickable { menu = true; haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+            .clearAndSetSemantics {
+                contentDescription = groupActionsDesc
+                role = Role.Button
+                onClick {
+                    menu = true
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    true
+                }
+            }
             .size(26.dp), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.MoreHoriz, stringResource(R.string.group_actions), tint = Color.White,
+            Icon(Icons.Default.MoreHoriz, null, tint = Color.White,
                 modifier = Modifier.size(16.dp))
         }
         if (g.splitSuggested || g.nameCollision != null) {
