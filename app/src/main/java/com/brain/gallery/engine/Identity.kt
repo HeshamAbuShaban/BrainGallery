@@ -262,6 +262,124 @@ internal object IdentityRules {
 }
 
 /**
+ * Repair for the opposite failure: a cluster that swallowed everyone.
+ *
+ * Chain merging (and years of runs) can leave one "person" holding hundreds of
+ * unrelated faces. Splitting that by hand is hopeless, so this reclusters a
+ * flagged person's own vectors and only accepts a split the evidence insists
+ * on: two halves, each big enough to be a person, whose centroids are farther
+ * apart than two halves of one person ever are. Recursive, so one mega-cluster
+ * can become many, and capped, so a pathological row cannot run forever.
+ *
+ * It never touches a person the user verified or silenced.
+ */
+@Singleton
+class PersonRepairer @Inject constructor(private val db: BrainDatabase) {
+
+    suspend fun repair(maxSplits: Int = 32): Int {
+        var splits = 0
+        for (p in db.personDao().allPersons()) {
+            if (splits >= maxSplits) break
+            if (p.verified || p.splitSilenced == true || p.splitSuggested != true) continue
+            val rows = db.personDao().vectorsForPerson(p.id)
+                .mapNotNull { r -> FaceEmbedder.fromBytes(r.vec)?.let { r to it } }
+            if (rows.size < MIN_TOTAL) continue
+            val plan = planClusterSplit(rows.map { it.second })
+            if (plan.size <= 1) {
+                // The warning did not survive its own evidence: clear it.
+                db.personDao().clearSplitSuggested(p.id)
+                continue
+            }
+            // The biggest cluster keeps the person, its name and its history;
+            // every other cluster becomes a new person the user can name.
+            for (cluster in plan.sortedByDescending { it.size }.drop(1)) {
+                if (splits >= maxSplits) break
+                val newId = db.personDao().insertPerson(
+                    com.brain.gallery.data.local.PersonEntity(createdAt = System.currentTimeMillis())
+                )
+                if (newId <= 0) continue
+                for (i in cluster) db.personDao().assignVector(rows[i].first.id, newId.toInt())
+                splits++
+            }
+            db.personDao().clearSplitSuggested(p.id)
+        }
+        return splits
+    }
+
+    private companion object {
+        /** Below this many vectors there is nothing worth reclustering. */
+        const val MIN_TOTAL = 8
+    }
+}
+
+/**
+ * How a set of vectors should be cut into people, by index. Pure and pinned.
+ *
+ * Recursive two-means that stops the moment a cut is not convincing. Two
+ * independent tests must BOTH say "same person" to keep a cluster whole:
+ *  - centroid cosine above [separation] (the halves point the same way), and
+ *  - mean cross-similarity above [meanLink] (the halves average alike, not
+ *    just their centres). Measured on a real swallowed cluster, genuine
+ *    splits sat at 0.10–0.14 average while one person's own halves sat at
+ *    0.54+: the centroid alone was too easy to fool.
+ */
+internal fun planClusterSplit(
+    vectors: List<FloatArray>,
+    minCluster: Int = 6,
+    separation: Float = 0.5f,
+    meanLink: Float = 0.3f,
+    maxDepth: Int = 6
+): List<List<Int>> {
+    // Cosine here is a dot product, so the inputs must be unit-length: the
+    // planner normalizes rather than trusting every caller to remember.
+    val unit = vectors.map { Spherical.normalize(it) }
+    fun recurse(idx: List<Int>, depth: Int): List<List<Int>> {
+        if (idx.size < minCluster * 2 || depth >= maxDepth) return listOf(idx)
+        val (a, b) = splitIndices(unit, idx) ?: return listOf(idx)
+        if (a.size < minCluster || b.size < minCluster) return listOf(idx)
+        val ca = Spherical.centroid(a.map { unit[it] })
+        val cb = Spherical.centroid(b.map { unit[it] })
+        val meanCross = Spherical.dot(meanVector(a.map { unit[it] }), meanVector(b.map { unit[it] }))
+        if (Spherical.cosine(ca, cb) > separation && meanCross > meanLink) return listOf(idx)
+        return recurse(a, depth + 1) + recurse(b, depth + 1)
+    }
+    return recurse(vectors.indices.toList(), 0)
+}
+
+/** The plain average of a set of vectors (not re-normalized: its dot is a mean). */
+private fun meanVector(xs: List<FloatArray>): FloatArray {
+    val out = FloatArray(xs[0].size)
+    for (v in xs) for (i in v.indices) out[i] += v[i]
+    for (i in out.indices) out[i] /= xs.size
+    return out
+}
+
+/** Two-means over indices, seeded by the farthest pair. Null when trivial. */
+private fun splitIndices(vectors: List<FloatArray>, idx: List<Int>): Pair<List<Int>, List<Int>>? {
+    val first = idx.first()
+    // Farthest = smallest cosine, not largest.
+    val far = idx.minByOrNull { Spherical.cosine(vectors[first], vectors[it]) } ?: return null
+    if (far == first) return null
+    var c1 = vectors[first]
+    var c2 = vectors[far]
+    var lastA: List<Int> = emptyList()
+    var lastB: List<Int> = emptyList()
+    repeat(8) {
+        val a = mutableListOf<Int>()
+        val b = mutableListOf<Int>()
+        for (i in idx) {
+            if (Spherical.cosine(vectors[i], c1) >= Spherical.cosine(vectors[i], c2)) a += i else b += i
+        }
+        if (a.isEmpty() || b.isEmpty()) return null
+        lastA = a
+        lastB = b
+        c1 = Spherical.centroid(a.map { vectors[it] })
+        c2 = Spherical.centroid(b.map { vectors[it] })
+    }
+    return lastA to lastB
+}
+
+/**
  * Detects when a single "person" is actually two people merged, by testing for
  * bimodality among that person's vectors. Self-correcting identity.
  */

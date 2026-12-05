@@ -27,6 +27,7 @@ import com.brain.gallery.data.vision.FrameCache
 import com.brain.gallery.engine.NameSuggester
 import com.brain.gallery.engine.PersonConsolidator
 import com.brain.gallery.engine.PersonMatcher
+import com.brain.gallery.engine.PersonRepairer
 import com.brain.gallery.engine.SplitDetector
 import androidx.room.withTransaction
 import dagger.hilt.android.AndroidEntryPoint
@@ -56,6 +57,7 @@ class BrainScanService : LifecycleService() {
     @Inject lateinit var settings: SettingsStore
     private val running = java.util.concurrent.atomic.AtomicBoolean(false)
     @Inject lateinit var splitter: SplitDetector
+    @Inject lateinit var repairer: PersonRepairer
     @Inject lateinit var namer: NameSuggester
     @Inject lateinit var frameCache: FrameCache
     @Inject lateinit var searchIndexer: com.brain.gallery.data.search.SearchIndexer
@@ -301,6 +303,10 @@ class BrainScanService : LifecycleService() {
         phase("identity")
         val merged = consolidator.consolidate(cfg.mergeSim)
         db.personDao().deleteEmptyPersons()
+        // The other failure mode: a cluster that swallowed everyone. Split it
+        // back, conservatively, before adopting anything into it.
+        val repaired = repairer.repair()
+        Log.i(TAG, "identity repaired=$repaired")
         val adopted = consolidator.adoptUnassigned(cfg.matchSim.coerceAtLeast(0.45f))
         syncDenormalisedPersons()
         val flagged = splitter.scanAll(cfg.splitSensitivity)
