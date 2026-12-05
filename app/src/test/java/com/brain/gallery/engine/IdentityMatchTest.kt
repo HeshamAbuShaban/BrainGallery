@@ -96,4 +96,52 @@ class IdentityMatchTest {
         assertEquals(7, out.personId)
         assertEquals(1f, out.best, 1e-4f)
     }
+
+    // ---- consolidation: which clusters become one person ----------------------
+
+    @Test
+    fun `the strongest pair merges first and takes both people out of the run`() {
+        val plan = planMerges(
+            listOf(Triple(1, 2, 0.50f), Triple(1, 3, 0.70f), Triple(2, 3, 0.60f)),
+            mergeSim = 0.45f, maxMerges = 10)
+        assertEquals(listOf(1 to 3), plan)
+    }
+
+    @Test
+    fun `a chain never drags two strangers together`() {
+        // B sits between A and C, but A and C are nothing alike: merging A-B
+        // and then B-C would have made one person out of two.
+        val plan = planMerges(
+            listOf(Triple(1, 2, 0.60f), Triple(2, 3, 0.60f)),
+            mergeSim = 0.45f, maxMerges = 10)
+        assertEquals(1, plan.size)
+        assertTrue(plan.none { (x, y) -> setOf(x, y) == setOf(1, 3) })
+    }
+
+    @Test
+    fun `two differently named people are never merged`() {
+        val plan = planMerges(
+            listOf(Triple(1, 2, 0.99f)),
+            mergeSim = 0.45f, maxMerges = 10,
+            names = mapOf(1 to "Sara", 2 to "Omar"))
+        assertTrue(plan.isEmpty())
+        // The same pair with one side unnamed is fair game.
+        assertEquals(listOf(1 to 2), planMerges(
+            listOf(Triple(1, 2, 0.99f)), 0.45f, 10, mapOf(1 to "Sara", 2 to "")))
+    }
+
+    @Test
+    fun `pairs under the bar and past the cap are not merged`() {
+        assertTrue(planMerges(listOf(Triple(1, 2, 0.44f)), 0.45f, 10).isEmpty())
+        assertEquals(2, planMerges(
+            listOf(Triple(1, 2, 0.9f), Triple(3, 4, 0.8f), Triple(5, 6, 0.7f)),
+            0.45f, maxMerges = 2).size)
+    }
+
+    @Test
+    fun `the same face seen twice is a duplicate, a different face is not`() {
+        assertTrue(IdentityRules.isNearDuplicate(listOf(a), a))
+        assertFalse(IdentityRules.isNearDuplicate(listOf(c), a))
+        assertFalse(IdentityRules.isNearDuplicate(emptyList(), a))
+    }
 }

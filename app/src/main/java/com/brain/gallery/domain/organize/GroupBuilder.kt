@@ -79,6 +79,11 @@ class GroupBuilder @Inject constructor(private val dups: DuplicateFinder) {
         // for the same name is a fragmentation signal we can offer to repair.
         val nameHits = persons.filter { it.name.isBlank() && it.suggestedName.isNotBlank() }
             .groupingBy { it.suggestedName.lowercase() }.eachCount()
+        // Stable, distinct fallback names: every unnamed person used to read
+        // "Unknown person", so the hub showed a wall of identical cards. Rank
+        // by id, which never changes, so "Person 3" is the same person forever.
+        val personRank = persons.sortedBy { it.id }
+            .mapIndexed { i, p -> p.id to i + 1 }.toMap()
 
         val grouped = all.filter { it.personId >= 0 }.groupBy { it.personId }
         for ((pid, list) in grouped.entries.sortedByDescending { it.value.size }) {
@@ -86,7 +91,7 @@ class GroupBuilder @Inject constructor(private val dups: DuplicateFinder) {
             val p = byId[pid]
             val label = p?.name?.takeIf { it.isNotBlank() }
                 ?: p?.suggestedName?.takeIf { it.isNotBlank() }
-                ?: "Unknown person"
+                ?: "Person ${personRank[pid] ?: pid}"
             val smiles = list.sumOf { it.smileCount }
             val note = when {
                 p?.splitSuggested == true -> "might be two people"
@@ -204,30 +209,42 @@ class GroupBuilder @Inject constructor(private val dups: DuplicateFinder) {
         }
     }
 
+    /**
+     * Events are one moment in your life, not one folder. Clustering globally
+     * by time is what lets a trip shot on Camera and forwarded through
+     * WhatsApp become a single event instead of two strangers.
+     *
+     * A burst ends on a real gap OR when it has simply run long: a phone that
+     * adds a clip every day would otherwise chain months into one "event".
+     */
     private fun clusterEvents(memories: List<VideoEntity>): List<SmartGroup> {
-        // Group by folder, then split into bursts separated by >3 day gaps.
-        val events = mutableListOf<SmartGroup>()
-        memories.groupBy { it.folderName.lowercase() }.forEach { (folder, list) ->
-            if (list.size < 2) return@forEach
-            val sorted = list.sortedBy { it.dateAddedSec }
-            var burst = mutableListOf(sorted[0])
-            sorted.zipWithNext().forEach { (a, b) ->
-                if (b.dateAddedSec - a.dateAddedSec < 3 * 86400) burst += b
-                else {
-                    if (burst.size >= 2) events += burst.toEvent(folder)
-                    burst = mutableListOf(b)
-                }
-            }
-            if (burst.size >= 2) events += burst.toEvent(folder)
+        if (memories.isEmpty()) return emptyList()
+        val bursts = mutableListOf<MutableList<VideoEntity>>()
+        for (v in memories.sortedBy { it.dateAddedSec }) {
+            val cur = bursts.lastOrNull()
+            val startsNew = cur == null ||
+                v.dateAddedSec - cur.last().dateAddedSec > EVENT_GAP_SEC ||
+                v.dateAddedSec - cur.first().dateAddedSec > EVENT_MAX_SPAN_SEC
+            if (startsNew) bursts += mutableListOf(v) else cur += v
         }
-        return events.sortedByDescending { it.videos.size }.take(6)
+        return bursts.filter { it.size >= 2 }
+            .map { it.toEvent() }
+            .sortedByDescending { it.videos.size }
+            .take(6)
     }
 
-    private fun List<VideoEntity>.toEvent(folder: String): SmartGroup {
-        val label = first().category.takeIf { it != "unknown" }?.replaceFirstChar { it.uppercase() }
-            ?: folder.replaceFirstChar { it.uppercase() }
-        return SmartGroup("event_${folder}_${first().dateAddedSec}", label,
-            "$size clips • ${folder}", GroupKind.EVENT,
+    private fun List<VideoEntity>.toEvent(): SmartGroup {
+        val folders = groupingBy { it.folderName.lowercase() }.eachCount()
+        val topFolder = folders.maxByOrNull { it.value }?.key.orEmpty()
+        val cat = groupingBy { it.category }.eachCount()
+            .filterKeys { it != "unknown" }
+            .maxByOrNull { it.value }?.key
+        val label = cat?.replaceFirstChar { it.uppercase() }
+            ?: topFolder.replaceFirstChar { it.uppercase() }.ifEmpty { "A day" }
+        val where = if (folders.size > 1) "${folders.size} folders"
+            else topFolder.ifBlank { "mixed" }
+        return SmartGroup(
+            "event_${first().id}", label, "$size clips • $where", GroupKind.EVENT,
             sortedByDescending { it.dateAddedSec }, 0xFF10B981)
     }
 
@@ -241,6 +258,10 @@ class GroupBuilder @Inject constructor(private val dups: DuplicateFinder) {
         const val CATEGORY_MIN_CONFIDENCE = 0.5f
         /** ...and reasonably sure about most of the bucket, not just one or two. */
         const val CATEGORY_MIN_CONFIDENT_SHARE = 0.6f
+        /** Quiet for this long and a moment is over. */
+        const val EVENT_GAP_SEC = 12 * 3600L
+        /** However steady the stream, one event never spans more than this. */
+        const val EVENT_MAX_SPAN_SEC = 3 * 86400L
     }
 
     private fun isOnThisDay(dateAddedSec: Long): Boolean {

@@ -74,6 +74,14 @@ class PersonMatcher @Inject constructor(private val db: BrainDatabase) {
     suspend fun assignOrCreate(
         videoId: Long, vec: FloatArray, quality: Float, minSim: Float = 0.42f
     ): Int {
+        // A re-analysis of the same clip is the same face, not new evidence.
+        // Without this the vectors piled up on every reindex and the closest
+        // peer of a face could be a copy of itself.
+        val existing = db.personDao().vectorsForVideo(videoId)
+        val duplicate = existing.firstOrNull { row ->
+            FaceEmbedder.fromBytes(row.vec)?.let { IdentityRules.isNearDuplicate(listOf(it), vec) } == true
+        }
+        if (duplicate != null && duplicate.personId >= 0) return duplicate.personId
         // The user may have already said "this clip is not that person".
         val denied = db.personDao().deniedPersonsFor(videoId).toSet()
         val decision = match(vec, minSim, deny = denied)
@@ -99,13 +107,57 @@ class PersonMatcher @Inject constructor(private val db: BrainDatabase) {
 }
 
 /**
+ * Which person clusters to merge, from the pair similarities between them.
+ *
+ * Pure and pinned. Three rules, in order:
+ *  - only pairs at or above [mergeSim] are candidates;
+ *  - greedily take the strongest pair first, and a person takes part in at
+ *    most ONE merge per run, so A~B plus B~C can never drag A into C through
+ *    B (a chain merge is how two different people become one);
+ *  - a pair of differently-named people is never a candidate: a name is the
+ *    user's decision, and the engine has no authority to erase it.
+ *
+ * Ties break on ids so the same input always plans the same merges.
+ */
+internal fun planMerges(
+    edges: List<Triple<Int, Int, Float>>,
+    mergeSim: Float,
+    maxMerges: Int,
+    names: Map<Int, String> = emptyMap()
+): List<Pair<Int, Int>> {
+    val out = mutableListOf<Pair<Int, Int>>()
+    val used = HashSet<Int>()
+    edges.asSequence()
+        .filter { it.third >= mergeSim }
+        .sortedWith(
+            compareByDescending<Triple<Int, Int, Float>> { it.third }
+                .thenBy { minOf(it.first, it.second) }
+                .thenBy { maxOf(it.first, it.second) }
+        )
+        .forEach { (a, b, _) ->
+            if (out.size >= maxMerges) return@forEach
+            if (a in used || b in used) return@forEach
+            val na = names[a].orEmpty().trim().lowercase()
+            val nb = names[b].orEmpty().trim().lowercase()
+            if (na.isNotEmpty() && nb.isNotEmpty() && na != nb) return@forEach
+            used += a
+            used += b
+            out += a to b
+        }
+    return out
+}
+
+/**
  * Fragmentation repair.
  *
  * Greedy insertion matching is order-dependent: whoever arrives first seeds a
  * person, and a face photographed under different lighting never quite clears
- * the bar, so one person ends up as five. This pass repeatedly merges the two
- * closest persons (highest max cross-similarity) until nothing is close enough,
+ * the bar, so one person ends up as five. This pass merges the closest pairs,
  * which makes identity independent of insertion order.
+ *
+ * One read, one similarity pass, then a plan: the old version recomputed every
+ * pair after every single merge, which was quadratic work repeated forty times
+ * and quietly stopped converging as the library grew.
  */
 @Singleton
 class PersonConsolidator @Inject constructor(
@@ -114,36 +166,47 @@ class PersonConsolidator @Inject constructor(
 ) {
 
     suspend fun consolidate(mergeSim: Float = 0.45f, maxMerges: Int = 40): Int {
-        var merges = 0
-        while (merges < maxMerges) {
-            val persons = db.personDao().allPersons()
-            if (persons.size < 2) return merges
-            // One hop for every person's vectors, instead of one query per person.
-            val vecs = db.personDao().assignedVectors()
-                .groupBy { it.personId }
-                .mapValues { (_, rows) -> rows.mapNotNull { FaceEmbedder.fromBytes(it.vec) } }
-            var bestA = -1
-            var bestB = -1
-            var bestSim = mergeSim
-            for (i in persons.indices) {
-                val a = vecs[persons[i].id].orEmpty()
-                if (a.isEmpty()) continue
-                for (j in i + 1 until persons.size) {
-                    val b = vecs[persons[j].id].orEmpty()
-                    if (b.isEmpty()) continue
-                    var s = -2f
-                    for (va in a) for (vb in b) {
-                        val c = Spherical.cosine(va, vb)
-                        if (c > s) s = c
-                    }
-                    if (s > bestSim) { bestSim = s; bestA = persons[i].id; bestB = persons[j].id }
-                }
+        val persons = db.personDao().allPersons()
+        if (persons.size < 2) return 0
+        // One hop for every person's vectors, instead of one query per person.
+        // Only the strongest few per person speak for it: a single blurry
+        // outlier should not be able to claim a merge, and the cost is bounded.
+        val vecs = db.personDao().assignedVectors()
+            .groupBy { it.personId }
+            .mapValues { (_, rows) ->
+                rows.sortedByDescending { it.quality }
+                    .take(COMPARE_VECTORS)
+                    .mapNotNull { FaceEmbedder.fromBytes(it.vec) }
             }
-            if (bestA < 0 || bestB < 0) return merges
-            val na = vecs[bestA]?.size ?: 0
-            val nb = vecs[bestB]?.size ?: 0
-            val keep = if (na >= nb) bestA else bestB
-            val drop = if (na >= nb) bestB else bestA
+            .filterValues { it.isNotEmpty() }
+        val ids = persons.map { it.id }.filter { vecs[it]?.isNotEmpty() == true }
+        val edges = mutableListOf<Triple<Int, Int, Float>>()
+        for (i in ids.indices) {
+            for (j in i + 1 until ids.size) {
+                val a = vecs[ids[i]].orEmpty()
+                val b = vecs[ids[j]].orEmpty()
+                var s = -2f
+                for (va in a) for (vb in b) {
+                    val c = Spherical.cosine(va, vb)
+                    if (c > s) s = c
+                }
+                edges += Triple(ids[i], ids[j], s)
+            }
+        }
+        val names = persons.associate { it.id to it.name }
+        val plan = planMerges(edges, mergeSim, maxMerges, names)
+        var merges = 0
+        for ((x, y) in plan) {
+            val nx = vecs[x]?.size ?: 0
+            val ny = vecs[y]?.size ?: 0
+            // Keep the side with a name, then the one with more evidence.
+            val keep = when {
+                names[x].orEmpty().isNotBlank() && names[y].orEmpty().isBlank() -> x
+                names[y].orEmpty().isNotBlank() && names[x].orEmpty().isBlank() -> y
+                nx >= ny -> x
+                else -> y
+            }
+            val drop = if (keep == x) y else x
             db.personDao().mergePersons(drop, keep)
             db.videoDao().mergePersons(drop, keep)
             merges++
@@ -152,7 +215,10 @@ class PersonConsolidator @Inject constructor(
     }
 
     /** Second chance for vectors the ambiguity gate parked: adopt the clear winners. */
-    suspend fun adoptUnassigned(minSim: Float = 0.50f, minMargin: Float = 0.08f): Int {
+    suspend fun adoptUnassigned(
+        minSim: Float = 0.45f,
+        minMargin: Float = 0.06f
+    ): Int {
         val pending = db.personDao().unassignedVectors()
         if (pending.isEmpty()) return 0
         // Lessons enforced in bulk: video → persons the user rejected.
@@ -170,6 +236,29 @@ class PersonConsolidator @Inject constructor(
         }
         return adopted
     }
+
+    private companion object {
+        /**
+         * Strongest vectors that speak for a person in a merge decision.
+         * Bounded on purpose: the pair pass is P², so each extra vector is
+         * paid for by every pair.
+         */
+        const val COMPARE_VECTORS = 6
+    }
+}
+
+/**
+ * The small, pinnable rules the identity pipeline leans on.
+ */
+internal object IdentityRules {
+    /** Two embeddings this close are the same face seen twice, not two faces. */
+    const val DUPLICATE_SIM = 0.95f
+
+    fun isNearDuplicate(
+        existing: List<FloatArray>,
+        vec: FloatArray,
+        bar: Float = DUPLICATE_SIM
+    ): Boolean = existing.any { Spherical.cosine(it, vec) >= bar }
 }
 
 /**
@@ -218,8 +307,10 @@ class NameSuggester @Inject constructor(private val db: BrainDatabase) {
         if (videos.size < 2) return null
         val counts = HashMap<String, Int>()
         for (v in videos) {
+            // Unicode letters, not a-z: an Arabic filename is a name too, and
+            // the old ASCII split silently threw it away.
             val tokens = (v.displayName.substringBeforeLast(".") + " " + v.folderName)
-                .lowercase().split(Regex("[^a-z]+")).filter { it.length > 2 && it !in generic }
+                .lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 && it !in generic }
                 .filter { !it.all { ch -> ch.isDigit() } }
             for (t in tokens.toSet()) counts[t] = (counts[t] ?: 0) + 1
         }

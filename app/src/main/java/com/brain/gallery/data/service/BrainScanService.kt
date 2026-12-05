@@ -301,7 +301,7 @@ class BrainScanService : LifecycleService() {
         phase("identity")
         val merged = consolidator.consolidate(cfg.mergeSim)
         db.personDao().deleteEmptyPersons()
-        val adopted = consolidator.adoptUnassigned()
+        val adopted = consolidator.adoptUnassigned(cfg.matchSim.coerceAtLeast(0.45f))
         syncDenormalisedPersons()
         val flagged = splitter.scanAll(cfg.splitSensitivity)
         namer.applyAllSuggestions()
