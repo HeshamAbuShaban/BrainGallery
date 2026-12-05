@@ -64,8 +64,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -702,11 +705,23 @@ private fun RailButton(
     onClick: () -> Unit
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        val tap = onClick
         IconButton(
-            onClick = onClick,
+            onClick = tap,
             modifier = Modifier
                 .size(42.dp)
-                .semantics { contentDescription = description }
+                // One node, named and clickable. clearAndSetSemantics is the only
+                // reliable way here: IconButton does not merge its content's
+                // semantics, so a label placed inside would become a second,
+                // unclickable node next to an anonymous button.
+                .clearAndSetSemantics {
+                    contentDescription = description
+                    role = Role.Button
+                    onClick {
+                        tap()
+                        true
+                    }
+                }
         ) {
             if (iconContent != null) {
                 iconContent()
