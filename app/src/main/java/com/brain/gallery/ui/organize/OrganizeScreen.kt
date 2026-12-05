@@ -87,6 +87,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.brain.gallery.R
 import com.brain.gallery.data.local.PersonEntity
 import com.brain.gallery.domain.organize.Album
+import com.brain.gallery.domain.organize.fmtSize
 import com.brain.gallery.domain.organize.GroupKind
 import com.brain.gallery.domain.organize.SmartGroup
 import com.brain.gallery.engine.PhotoNeighbors
@@ -134,6 +135,13 @@ fun OrganizeScreen(
     val viewingPhoto by vm.viewingPhoto.collectAsState()
     var newAlbumOpen by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    // Mirror to real storage: pick a tree, confirm, copy.
+    val mirrorState by vm.mirror.collectAsState()
+    var mirrorTarget by remember { mutableStateOf<android.net.Uri?>(null) }
+    val mirrorLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) mirrorTarget = uri
+    }
     // Videos or photos: the hub's one switch between the two media.
     var mediaView by remember { mutableStateOf(0) }
     val photoDelLauncher = rememberLauncherForActivityResult(
@@ -475,6 +483,21 @@ fun OrganizeScreen(
         item("Re-scan library", Icons.Default.Refresh) {
             menuOpen = false; vm.rescan()
         }
+        item("Mirror groups to storage…", Icons.Default.FolderOpen) {
+            menuOpen = false; mirrorLauncher.launch(null)
+        }
+    }
+    if (mirrorTarget != null || mirrorState != null) {
+        MirrorDialog(
+            plan = remember(groups) { vm.mirrorPlan() },
+            state = mirrorState,
+            onStart = {
+                mirrorTarget?.let { vm.startMirror(it) }
+                mirrorTarget = null
+            },
+            onCancel = { vm.cancelMirror() },
+            onDismiss = { mirrorTarget = null; vm.dismissMirror() }
+        )
     }
 }
 
@@ -843,6 +866,70 @@ private fun OnThisDayCard(group: SmartGroup, onOpen: () -> Unit) {
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("from years past, today — tap to wander back",
                 color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp, maxLines = 1)
+        }
+    }
+}
+
+/**
+ * The mirror, in one glass sheet: what will be copied, then how it is going.
+ * Copy only and inside the chosen tree; the wording says so because a
+ * gallery that touches your files owes you that sentence.
+ */
+@Composable
+private fun MirrorDialog(
+    plan: Triple<Int, Int, Long>,
+    state: MirrorProgress?,
+    onStart: () -> Unit,
+    onCancel: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = { if (state?.running != true) onDismiss() }
+    ) {
+        Column(Modifier.glass(CardShape, Glass.raised(Accent)).padding(20.dp)) {
+            Text("Mirror groups to storage", color = Text1, fontSize = 15.sp,
+                fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            if (state == null) {
+                val (groups, clips, bytes) = plan
+                Text("$groups groups · $clips clips · ${fmtSize(bytes)} will be copied " +
+                    "into the folder you chose. Copies only — nothing on your phone " +
+                    "is moved or deleted.",
+                    color = Text2, fontSize = 11.5.sp)
+                Spacer(Modifier.height(14.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.weight(1f))
+                    Text("Cancel", color = Text2, fontSize = 14.sp,
+                        modifier = Modifier.clickable { onDismiss() }.padding(10.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Mirror", color = Green, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { onStart() }.padding(10.dp))
+                }
+            } else {
+                Text(state.message ?: "Copying ${state.filesDone} of ${state.files}…",
+                    color = Text2, fontSize = 11.5.sp)
+                Spacer(Modifier.height(10.dp))
+                val frac = if (state.files > 0)
+                    state.filesDone.toFloat() / state.files else 0f
+                LinearProgressIndicator(progress = { frac },
+                    modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(6.dp))
+                Text("${state.groupsDone}/${state.groups} groups · " +
+                    "${state.copied} copied · ${state.skipped} already there" +
+                    if (state.failed > 0) " · ${state.failed} failed" else "",
+                    color = Text2, fontSize = 11.sp)
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.weight(1f))
+                    if (state.running) {
+                        Text("Stop", color = Yellow, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable { onCancel() }.padding(10.dp))
+                    } else {
+                        Text("Done", color = Green, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable { onDismiss() }.padding(10.dp))
+                    }
+                }
+            }
         }
     }
 }

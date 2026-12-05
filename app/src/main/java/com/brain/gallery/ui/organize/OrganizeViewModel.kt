@@ -16,11 +16,14 @@ import com.brain.gallery.data.local.PhotoEntity
 import com.brain.gallery.data.local.PersonEntity
 import com.brain.gallery.data.local.VideoEntity
 import com.brain.gallery.data.portability.MemoryBundle
+import com.brain.gallery.data.portability.GroupMirror
+import com.brain.gallery.data.portability.MirrorNames
 import com.brain.gallery.data.service.BrainScanService
 import com.brain.gallery.domain.BatteryOptims
 import com.brain.gallery.domain.EngineSettings
 import com.brain.gallery.domain.SettingsStore
 import com.brain.gallery.domain.organize.Album
+import com.brain.gallery.domain.organize.GroupKind
 import com.brain.gallery.domain.organize.GroupBuilder
 import com.brain.gallery.domain.organize.SmartGroup
 import com.brain.gallery.engine.MemoryDocBuilder
@@ -34,6 +37,7 @@ import com.brain.gallery.ui.theme.PaletteHolder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,6 +57,19 @@ import javax.inject.Inject
 data class LibraryStats(
     val total: Int = 0, val memories: Int = 0, val clutter: Int = 0,
     val understoodPct: Int = 0, val pending: Int = 0, val people: Int = 0
+)
+
+/** One mirror run, as the dialog reads it. Counts are clip occurrences. */
+data class MirrorProgress(
+    val running: Boolean = false,
+    val groups: Int = 0,
+    val groupsDone: Int = 0,
+    val files: Int = 0,
+    val filesDone: Int = 0,
+    val copied: Int = 0,
+    val skipped: Int = 0,
+    val failed: Int = 0,
+    val message: String? = null
 )
 
 data class Diagnostics(
@@ -80,6 +97,7 @@ class OrganizeViewModel @Inject constructor(
     private val store: SettingsStore,
     private val indexer: SearchIndexer,
     private val executor: LibraryCommandExecutor,
+    private val groupMirror: GroupMirror,
     @ApplicationContext private val ctx: android.content.Context
 ) : ViewModel() {
     private val _groups = MutableStateFlow<List<SmartGroup>>(emptyList())
@@ -677,6 +695,93 @@ class OrganizeViewModel @Inject constructor(
         }
     }
     fun consumeImportMsg() { _importMsg.value = null }
+
+    // ---- Mirror groups to real storage (SAF) ----
+
+    /** Live mirror state; null when the feature is closed. */
+    private val _mirror = MutableStateFlow<MirrorProgress?>(null)
+    val mirror: StateFlow<MirrorProgress?> = _mirror
+    private var mirrorJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * The groups worth mirroring. The aggregates that only repeat other
+     * shelves are left out: Everything would just be a full backup, Memories
+     * and Favorites overlap what is already copied, and Duplicates would copy
+     * the very files the app says are redundant.
+     */
+    private fun mirrorGroups() = _groups.value.filter {
+        it.videos.isNotEmpty() && it.kind !in setOf(
+            GroupKind.ALL, GroupKind.MEMORIES, GroupKind.DUPLICATES,
+            GroupKind.UNREVIEWED, GroupKind.JUNK)
+    }
+
+    /** Groups, clip occurrences and bytes the confirmation dialog quotes. */
+    fun mirrorPlan(): Triple<Int, Int, Long> {
+        val gs = mirrorGroups()
+        return Triple(gs.size, gs.sumOf { it.videos.size },
+            gs.sumOf { g -> g.videos.sumOf { it.sizeBytes.coerceAtLeast(0) } })
+    }
+
+    fun startMirror(treeUri: android.net.Uri) {
+        if (_mirror.value?.running == true) return
+        mirrorJob = viewModelScope.launch(Dispatchers.IO) {
+            val groups = mirrorGroups()
+            var st = MirrorProgress(
+                running = true, groups = groups.size,
+                files = groups.sumOf { it.videos.size })
+            _mirror.value = st
+            groupMirror.takeGrant(treeUri)
+            try {
+                for (g in groups) {
+                    ensureActive()
+                    val dir = groupMirror.ensureDir(treeUri, treeUri, MirrorNames.folder(g.title))
+                    if (dir == null) {
+                        st = st.copy(groupsDone = st.groupsDone + 1,
+                            filesDone = st.filesDone + g.videos.size,
+                            failed = st.failed + g.videos.size)
+                        _mirror.value = st
+                        continue
+                    }
+                    val existing = groupMirror.children(treeUri, dir)
+                        .associate { it.name to it.size }.toMutableMap()
+                    for (v in g.videos) {
+                        ensureActive()
+                        val name = MirrorNames.unique(
+                            v.displayName.ifBlank { "clip_${v.id}" }, existing, v.sizeBytes)
+                        if (name == null) {
+                            st = st.copy(skipped = st.skipped + 1)
+                        } else {
+                            val dest = groupMirror.createFile(treeUri, dir, groupMirror.mimeOf(name), name)
+                            if (dest != null && groupMirror.copy(android.net.Uri.parse(v.uri), dest)) {
+                                st = st.copy(copied = st.copied + 1)
+                                existing[name] = v.sizeBytes
+                            } else {
+                                dest?.let { groupMirror.delete(it) }
+                                st = st.copy(failed = st.failed + 1)
+                            }
+                        }
+                        st = st.copy(filesDone = st.filesDone + 1)
+                        _mirror.value = st
+                    }
+                    st = st.copy(groupsDone = st.groupsDone + 1)
+                    _mirror.value = st
+                }
+                _mirror.value = st.copy(running = false, message = buildString {
+                    append("Mirrored ${st.copied} clips")
+                    if (st.skipped > 0) append(" · ${st.skipped} already there")
+                    if (st.failed > 0) append(" · ${st.failed} failed")
+                })
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _mirror.value = st.copy(running = false,
+                    message = "Stopped after ${st.copied} clips")
+                throw e
+            }
+        }
+    }
+
+    fun cancelMirror() { mirrorJob?.cancel() }
+
+    fun dismissMirror() { if (_mirror.value?.running != true) _mirror.value = null }
 
     // ---- Delete with system consent ----
     private val _deleteAsk = MutableStateFlow<IntentSender?>(null)
