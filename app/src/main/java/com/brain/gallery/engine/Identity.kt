@@ -408,35 +408,14 @@ class SplitDetector @Inject constructor(private val db: BrainDatabase) {
 
 /**
  * Infers a real name from folder/filename tokens co-occurring with a person.
- * Free signal, and it removes the "Person A" silliness.
+ * Free signal, and it removes the "Person A" silliness. The rules live in
+ * [PersonNaming], pure and pinned; this class only feeds it the person's clips.
  */
 @Singleton
 class NameSuggester @Inject constructor(private val db: BrainDatabase) {
 
-    private val generic = setOf(
-        "video", "videos", "vid", "img", "image", "images", "photo", "photos", "camera",
-        "whatsapp", "telegram", "instagram", "tiktok", "snapchat", "download", "downloads",
-        "screenrec", "screenrecordings", "screenshot", "screenshots", "movie", "movies",
-        "clip", "clips", "media", "dcim", "final", "new", "media", "temp", "cache", "android"
-    )
-
-    suspend fun suggest(personId: Int): String? {
-        val videos = db.videoDao().personGroup(personId)
-        if (videos.size < 2) return null
-        val counts = HashMap<String, Int>()
-        for (v in videos) {
-            // Unicode letters, not a-z: an Arabic filename is a name too, and
-            // the old ASCII split silently threw it away.
-            val tokens = (v.displayName.substringBeforeLast(".") + " " + v.folderName)
-                .lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 && it !in generic }
-                .filter { !it.all { ch -> ch.isDigit() } }
-            for (t in tokens.toSet()) counts[t] = (counts[t] ?: 0) + 1
-        }
-        val best = counts.entries
-            .filter { it.value >= 2 }
-            .maxByOrNull { it.value } ?: return null
-        return best.key.replaceFirstChar { it.uppercase() }
-    }
+    suspend fun suggest(personId: Int): String? =
+        PersonNaming.best(db.videoDao().personGroup(personId))
 
     suspend fun applyAllSuggestions() {
         for (p in db.personDao().allPersons()) {

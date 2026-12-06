@@ -53,6 +53,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -300,6 +302,43 @@ fun PhotoViewer(
         onDispose { PhotoViewerState.set(false) }
     }
     Box(modifier.fillMaxSize().background(Color.Black)) {
+        // Swipe the still itself to walk its neighbourhood: left for the next
+        // neighbour, right for the previous. The rail and the info panel keep
+        // their taps; only drags on the image move. Opened from a group, the
+        // neighbours ARE that group's similar set, so one gesture covers
+        // "next in this group" and "more like this" without two modes.
+        val swipeThreshold = with(androidx.compose.ui.platform.LocalDensity.current) {
+            56.dp.toPx()
+        }
+        var dragX by remember(photo.id) { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        Box(
+            Modifier.fillMaxSize().pointerInput(photo.id, similar) {
+                detectHorizontalDragGestures(
+                    onDragStart = { dragX = 0f },
+                    onHorizontalDrag = { change, amount ->
+                        change.consume()
+                        dragX += amount
+                    },
+                    onDragEnd = {
+                        val current = similar.indexOfFirst { it.id == photo.id }
+                        val target = when {
+                            dragX <= -swipeThreshold ->
+                                similar.getOrNull(if (current >= 0) current + 1 else 0)
+                            dragX >= swipeThreshold -> similar.getOrNull(
+                                if (current >= 0) current - 1 else similar.lastIndex)
+                            else -> null
+                        }
+                        dragX = 0f
+                        if (target != null) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onPickSimilar(target)
+                        }
+                    },
+                    onDragCancel = { dragX = 0f }
+                )
+            }
+        ) {
+        Box(Modifier.fillMaxSize().graphicsLayer { translationX = dragX * 0.3f }) {
         if (photo.animated == true && Build.VERSION.SDK_INT >= 28) {
             // Animated media plays here — decoding through ImageDecoder, no
             // extra artifact, no network. The shelf stays a still frame;
@@ -312,6 +351,8 @@ fun PhotoViewer(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
             )
+        }
+        }
         }
         Row(Modifier.align(Alignment.TopStart).statusBarsPadding()
             .padding(8.dp, 8.dp, 8.dp, 0.dp).fillMaxWidth(),

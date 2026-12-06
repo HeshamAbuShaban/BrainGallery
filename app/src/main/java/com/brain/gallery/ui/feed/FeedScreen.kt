@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Favorite
@@ -118,10 +119,13 @@ import com.brain.gallery.ui.theme.Text2
 import com.brain.gallery.ui.theme.Motion
 import com.brain.gallery.ui.theme.Pink
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 private const val CHROME_IDLE_MS = 2500L
+/** How long the finger must stay down before the clip boosts to 2x. */
+private const val HOLD_MS = 250L
 private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -403,6 +407,11 @@ private fun ReelPage(
     var seekMs by remember { mutableStateOf(0L) }
     var stageSize by remember { mutableStateOf(IntSize.Zero) }
     val heartScale = remember { Animatable(0.4f) }
+    // Hold-to-speed, the short-video reflex: keep the finger down and the clip
+    // runs at double the session speed, release and it settles back. It
+    // overrides speed, never pause, and never writes the session speed.
+    var holding by remember { mutableStateOf(false) }
+    val effectiveSpeed = if (holding) (speed * 2f).coerceAtMost(4f) else speed
 
     // Only the active, uncovered page claims the shared player. An adjacent page
     // would swap the media item out from under the current video, and a page
@@ -432,9 +441,9 @@ private fun ReelPage(
     }
 
     // Playback state + honest progress measurement.
-    LaunchedEffect(exo, paused, speed) {
+    LaunchedEffect(exo, paused, effectiveSpeed) {
         val p = exo ?: return@LaunchedEffect
-        p.playbackParameters = androidx.media3.common.PlaybackParameters(speed)
+        p.playbackParameters = androidx.media3.common.PlaybackParameters(effectiveSpeed)
         if (paused) p.pause() else p.play()
         while (true) {
             delay(300)
@@ -495,31 +504,47 @@ private fun ReelPage(
                 tick++
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             },
-            onLongPress = {
-                chrome = true
-                paused = true
-                tick++
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                onMenu()
+            onPress = {
+                // Press-and-hold boosts; a ordinary tap falls through to onTap.
+                // tryAwaitRelease inside a timeout is the only reliable "is the
+                // finger still down" probe detectTapGestures offers.
+                val releasedEarly = withTimeoutOrNull(HOLD_MS) { tryAwaitRelease() }
+                if (releasedEarly == null) {
+                    holding = true
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    try { tryAwaitRelease() } finally {
+                        holding = false
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                }
             }
         )
     }) {
         // ---- stage ----
+        // A tall clip fills the frame; a wide one is letterboxed instead of
+        // having its sides cropped away. Unknown dimensions keep the old fill.
+        val wide = v.width > 0 && v.height > 0 && v.width > v.height
         if (!ready) {
             AsyncImage(
                 model = ImageRequest.Builder(ctx).data(v.uri)
                     .videoFrameMillis(thumbAtMs(v)).build(),
                 imageLoader = ctx.imageLoader, contentDescription = null,
-                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                contentScale = if (wide) ContentScale.Fit else ContentScale.Crop,
+                modifier = Modifier.fillMaxSize())
         }
         if (exo != null) {
             AndroidView(factory = { c ->
                 PlayerView(c).also { pv ->
                     pv.player = exo
                     pv.useController = false
-                    // Fill the screen like a short-video player, crop the overflow.
-                    pv.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    pv.resizeMode = if (wide)
+                        androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                 }
+            }, update = { pv ->
+                pv.resizeMode = if (wide)
+                    androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
             }, modifier = Modifier.fillMaxSize().alpha(if (ready) 1f else 0f))
         }
 
@@ -537,6 +562,27 @@ private fun ReelPage(
                                 (pos.y - stageSize.height / 2f).roundToInt()
                             )
                         })
+            }
+        }
+
+        // ---- held: the speed chip says what the finger is doing ----
+        AnimatedVisibility(
+            visible = holding,
+            enter = fadeIn(tween(90)),
+            exit = fadeOut(tween(140)),
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 52.dp)
+        ) {
+            Row(
+                Modifier.clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Speed, null, tint = Color.White,
+                    modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("2×", color = Color.White, fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold)
             }
         }
 

@@ -49,6 +49,7 @@ import com.brain.gallery.data.local.VideoEntity
 import com.brain.gallery.ui.components.FavIcon
 import com.brain.gallery.ui.glass.Glass
 import com.brain.gallery.ui.glass.glass
+import com.brain.gallery.ui.glass.glassPress
 import com.brain.gallery.ui.theme.Accent
 import com.brain.gallery.ui.theme.Hairline
 import com.brain.gallery.ui.theme.CardShape
@@ -74,12 +75,17 @@ fun VideoThumb(
         else R.string.video_thumb_description,
         video.displayName, duration
     )
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(modifier
         .offset { androidx.compose.ui.unit.IntOffset(dragX.roundToInt(), 0) }
         .glass(CardShape, Glass.pane(Accent))
+        .glassPress(press)
         .then(
             if (click != null || longClick != null)
-                Modifier.combinedClickable(onClick = { click?.invoke() },
+                Modifier.combinedClickable(
+                    interactionSource = press,
+                    indication = androidx.compose.foundation.LocalIndication.current,
+                    onClick = { click?.invoke() },
                     onLongClick = { longClick?.invoke() })
                     // One node for TalkBack: the cell's own name and length,
                     // never a bare "button" followed by a stray duration.

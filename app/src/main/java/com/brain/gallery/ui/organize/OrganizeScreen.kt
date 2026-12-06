@@ -98,6 +98,7 @@ import com.brain.gallery.ui.glass.Glass
 import com.brain.gallery.ui.glass.GlassStatTile
 import com.brain.gallery.ui.glass.glass
 import com.brain.gallery.ui.glass.GlassStyle
+import com.brain.gallery.ui.glass.glassPress
 import com.brain.gallery.ui.glass.glassReserve
 import com.brain.gallery.ui.hero.ShelfCarousel
 import com.brain.gallery.ui.glass.GlassMenuOverlay
@@ -549,11 +550,15 @@ fun GroupCardFull(
     val groupActionsDesc = stringResource(R.string.group_actions)
     var menu by remember { mutableStateOf(false) }
     var merge by remember { mutableStateOf(false) }
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(Modifier
         .fillMaxWidth()
         .aspectRatio(0.86f)
         .glass(CardShape, Glass.pane(Accent))
+        .glassPress(press)
         .combinedClickable(
+            interactionSource = press,
+            indication = androidx.compose.foundation.LocalIndication.current,
             onClick = onOpen,
             onLongClick = {
                 menu = true
