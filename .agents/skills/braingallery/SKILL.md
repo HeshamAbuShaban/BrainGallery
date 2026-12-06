@@ -42,7 +42,10 @@ on-device.
 
 | Symptom / task | First files |
 |---|---|
-| Feed ranks wrong, "same clips every session" | `domain/engine/FeedComposer.kt` (bands + shuffle + explore), `FeedTuning` in `domain/EngineSettings.kt`, learned taste in `domain/engine/TasteProfile.kt` (app_kv `taste.profile`), tests in `app/src/test/.../` |
+| Feed ranks wrong, "same clips every session" | `domain/engine/FeedComposer.kt` (bands + shuffle + explore + diversity window + fatigue), `domain/engine/ReelMemory.kt` (app_kv `reel.memory`: served ids persist across launches, 6 h fresh window, 30-day horizon), `FeedTuning` in `domain/EngineSettings.kt` (`fatigueWeight` has a Tune slider), learned taste in `domain/engine/TasteProfile.kt` (app_kv `taste.profile`; `withRejections` folds not-interested into evidence), tests in `app/src/test/.../` |
+| People over-merged (one cluster holds everyone) | `engine/Identity.kt` `PersonRepairer` + `planClusterSplit` (recursive two-means, accepted only when centroid cosine AND mean cross-similarity both say different people), `PersonConsolidator.consolidate` (`planMerges`: mutual-best, one merge per person per run), tests `IdentitySplitTest` / `IdentityMatchTest` |
+| Select / move / favorite / delete media | `domain/library/` (`MediaRef`, `LibraryCommand`, `CommandResult`) and `data/library/LibraryCommandExecutor.kt` — one verb model: typed refs, desired state, per-item outcomes in one Room transaction. Delete is still a separate saga (MediaStore IntentSender), never inside that transaction |
+| Mirror groups to real storage | `data/portability/GroupMirror.kt` (SAF tree, copy-only) + `MirrorNames` (pure naming rules, pinned in `MirrorNamesTest`) + the hub overflow in `ui/organize/OrganizeScreen.kt` |
 | Feed settings UI | `ui/tune/TuneScreen.kt` (presets + weights), `ui/organize/BrainScreen.kt` (engine switches) |
 | Scan misses videos / stuck | `data/scan/MediaScanner.kt`, `data/service/BrainScanService.kt`, `BrainGalleryApp.kt` (ContentObserver, 8 s debounce) |
 | People wrong (merge/split/naming) | `engine/Identity.kt` (PersonMatcher, PersonConsolidator, SplitDetector, NameSuggester), thresholds in `EngineSettings` (matchSim, mergeSim, splitSensitivity). Corrections are learned: `persons.splitSilenced` silences split warnings, `identity_lessons` forbids re-adopting split-out videos. |
@@ -52,7 +55,7 @@ on-device.
 | "Shazam for my library" (Content ID) | Pure matcher `engine/ContentId.kt` (tests `ContentIdTest`, keeper bar ≤ 6), fingerprinting `data/brain/ContentHasher.kt`, verdict/launcher in `SearchScreen.kt` + `SearchViewModel.identify` |
 | Voice/prosody nonsense | `data/brain/AudioProbe.kt` (fixed in 406f5cd), gated by `prosodyEnabled` |
 | Transcripts missing/garbage | `data/brain/Transcriber.kt` (on-device `SpeechRecognizer` + `EXTRA_AUDIO_SOURCE` from a file descriptor; availability = API 33+ AND engine installed), shaping `engine/TranscriptShaper.kt` (tests `TranscriptShaperTest`), queue in `VideoDao.transcriptPending` (one attempt ever), service phase `transcripts` |
-| Export/import bundle | `data/portability/MemoryBundle.kt` — **import has no UI yet** (roadmap item) |
+| Export/import bundle | `data/portability/MemoryBundle.kt` — export and import both have UI (Brain screen); a wiped device was verified to reconstruct itself |
 | Adding a new screen | Today: hand-rolled tabs in `MainActivity.kt` `Root()`. Planned: NavHost per `.agents/skills/android-navigation` + `docs/ROADMAP.md` |
 
 ## Vocabulary
@@ -64,23 +67,27 @@ on-device.
   **MemoryDoc** searchable per-video document ·
   **buried gem** > 180 d, unwatched, junk < 0.4 · **junkScore** clutter score,
   ≥ `junkCut` (0.85) never enters the reel.
-- Room db `BrainDatabase` v12: `videos` (+ `attention`, `transcript`,
+- Room db `BrainDatabase` v13: `videos` (+ `attention`, `transcript`,
   `transcriptTried`), `watch_events`, `persons` (+ `splitSilenced`),
   `face_vectors`, `not_interested`, `semantic_vectors` (reserved, unwritten),
-  `app_kv` (settings blob, `taste.profile`, `taste.cursor`),
-  `group_overrides`, `selection`, `photos` (+ `animated`, `+ phash`),
-  `identity_lessons`, and FTS `video_fts`/`photo_fts`
+  `app_kv` (settings blob, `taste.profile`, `taste.cursor`, `reel.memory`),
+  `group_overrides`, `selection` (typed: `mediaType` + `mediaId`), `photos`
+  (+ `animated`, `+ phash`), `identity_lessons`, and FTS `video_fts`/`photo_fts`
   (search index, deliberately outside Room's schema check).
   Migrations in `data/local/Migrations.kt`. v10→v11 is frozen (a flashed
-  APK already carries it); all Nov-5-second-sitting columns live in
-  `MIGRATION_11_12`.
+  APK already carries it); `MIGRATION_11_12` holds the Nov-5 columns, and
+  `MIGRATION_12_13` makes selection typed (a photo and a video can be picked
+  together and never collide on id).
 
 ## Build & verify
 
 ```bash
 ./gradlew :app:compileDebugKotlin     # fast correctness gate
-./gradlew :app:testDebugUnitTest      # ranking tests
+./gradlew :app:testDebugUnitTest      # ranking and pure-logic tests
 ./gradlew :app:assembleDebug          # full apk (arm64-v8a only)
+./gradlew :app:assembleRelease        # before pushing: release compiles
+                                     # every file; an up-to-date debug
+                                     # build can hide an error for months
 ```
 
 Device checks via the `android-cli` skill (`android run`, `android screen`).
