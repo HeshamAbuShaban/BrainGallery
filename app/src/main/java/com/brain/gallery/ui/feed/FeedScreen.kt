@@ -20,6 +20,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -119,7 +120,6 @@ import com.brain.gallery.ui.theme.Text2
 import com.brain.gallery.ui.theme.Motion
 import com.brain.gallery.ui.theme.Pink
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -504,22 +504,32 @@ private fun ReelPage(
                 tick++
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             },
-            onPress = {
-                // Press-and-hold boosts; a ordinary tap falls through to onTap.
-                // tryAwaitRelease inside a timeout is the only reliable "is the
-                // finger still down" probe detectTapGestures offers.
-                val releasedEarly = withTimeoutOrNull(HOLD_MS) { tryAwaitRelease() }
-                if (releasedEarly == null) {
-                    holding = true
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    try { tryAwaitRelease() } finally {
-                        holding = false
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-                }
+            onLongPress = {
+                // Hold to hurry. detectTapGestures owns the timing (and the
+                // suppression of the tap that would otherwise pause on
+                // release); the release watcher below puts the speed back.
+                chrome = true
+                holding = true
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             }
         )
-    }) {
+    }
+    // The release half of hold-to-speed: any up or cancellation ends it, on
+    // whichever page it started. Separate from the tap detector so a hold can
+    // never be mistaken for a tap.
+    .pointerInput(v.uri) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            waitForUpOrCancellation()
+            if (holding) {
+                holding = false
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+        }
+    }
+    ) {
+        // A page that goes away mid-hold must not leave the speed boosted.
+        DisposableEffect(v.uri) { onDispose { holding = false } }
         // ---- stage ----
         // A tall clip fills the frame; a wide one is letterboxed instead of
         // having its sides cropped away. Unknown dimensions keep the old fill.

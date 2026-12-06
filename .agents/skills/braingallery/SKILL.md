@@ -48,7 +48,7 @@ on-device.
 | Mirror groups to real storage | `data/portability/GroupMirror.kt` (SAF tree, copy-only) + `MirrorNames` (pure naming rules, pinned in `MirrorNamesTest`) + the hub overflow in `ui/organize/OrganizeScreen.kt` |
 | Feed settings UI | `ui/tune/TuneScreen.kt` (presets + weights), `ui/organize/BrainScreen.kt` (engine switches) |
 | Scan misses videos / stuck | `data/scan/MediaScanner.kt`, `data/service/BrainScanService.kt`, `BrainGalleryApp.kt` (ContentObserver, 8 s debounce) |
-| People wrong (merge/split/naming) | `engine/Identity.kt` (PersonMatcher, PersonConsolidator, SplitDetector, NameSuggester), thresholds in `EngineSettings` (matchSim, mergeSim, splitSensitivity). Corrections are learned: `persons.splitSilenced` silences split warnings, `identity_lessons` forbids re-adopting split-out videos. |
+| People wrong (merge/split/naming) | `engine/Identity.kt` (PersonMatcher, PersonConsolidator, PersonRepairer, SplitDetector, NameSuggester), naming rules in `engine/PersonNaming.kt` (pure, tests `PersonNamingTest`), thresholds in `EngineSettings` (matchSim, mergeSim, splitSensitivity). Corrections are learned: `persons.splitSilenced` silences split warnings, `identity_lessons` forbids re-adopting split-out videos. |
 | Duplicates wrong | `engine/DuplicateFinder.kt`, `engine/ClusterMath.kt` (dHash hamming ≤ 6) |
 | Glass looks broken / contrast | `ui/glass/Glass.kt` + `ui/glass/README.md`, accent via `ui/theme/Theme.kt` `AccentHolder` |
 | Search weak | `engine/MemoryDoc.kt` + `MemoryDocBuilder.kt`, `ui/organize/SearchScreen.kt` |

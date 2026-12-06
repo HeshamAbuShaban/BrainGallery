@@ -26,7 +26,7 @@ become one query.
 |---|---|
 | **People** | On-device face detection + MobileFaceNet identity embeddings, clustered by max-similarity into named people. Smiles ranked first. Every person gets a distinct stable label ("Person N") until a real name is known. |
 | **Identity you can correct** | Multi-vector per person, an ambiguity gate that asks instead of guessing, bimodality detection ("might be two people"), plus merge / split / rename — and your corrections stick: a dismissed warning and a split-out clip are *remembered*, so the engine never quietly undoes you. Fragmentation is repaired in one bounded pass (strongest pairs first, one merge per person per run, never a chain), and a cluster that swallowed everyone is split back by evidence across rescans. |
-| **Names from context** | Folder and filename tokens co-occurring with a person are used to propose a real name. Unicode-aware: an Arabic filename names a person too. |
+| **Names from context** | Folder and filename tokens shared across a person's clips propose a real name. Folder words outrank file words, a single clip can never name someone, and container words, dates, animals, objects and insults are refused outright — an Arabic name is folded only for matching and shown in its own spelling. |
 | **Duplicates** | dHash fingerprints + Brenner sharpness + keeper rules (sharpest → highest-res → most-watched). One tap frees the megabytes, with system consent. |
 | **Events** | Bursts of clips clustered globally by time — a trip shot on Camera and forwarded through WhatsApp is one event, not two. A quiet gap (12 h) or a 3-day span ends a burst, so a steady stream can never chain into one endless "event". |
 | **Nostalgia** | Buried gems (unseen 6+ months) and On-this-day surfacing. |
@@ -36,7 +36,8 @@ become one query.
 | **More like this, for stills** | The photo viewer now grows the rail the player has had: same folder around the same week, shared category and tags, a close dHash fingerprint, animated frames sticking together — and the same shelf nearest in time as the last resort, so even an unread photo gets a neighbourhood. |
 | **For You feed** | Completion-weighted, people-aware, explore-gated, diversity-capped (one person or folder can't own a window), and it learns your taste from what you actually finish (decaying, evidence-honest, tunable). It remembers what it served *between launches* and charges a fading fatigue cost for mere exposure, so the same clips stop reopening every session. Every card explains *why* it ranked. |
 | **Tune tab** | The ranking is yours: presets (Nostalgic, Hype, Calm, Funny) plus the raw weights behind them — finish rate, fresh finds, people, memories, energy, your taste, reel length, replay demotion, shown-lately fatigue, variety, surprise. No hidden constants. |
-| **Watch anywhere** | Any thumbnail opens a spotlight player with a More-like-this rail. |
+| **Watch anywhere** | Any thumbnail opens a spotlight player with a More-like-this rail. In the reel, hold the video to hurry it at double speed, and wide clips are letterboxed instead of cropped. |
+| **Look closer** | The photo viewer keeps its info panel and neighbours rail, and now the still itself swipes: left for the next neighbour, right for the previous, so a set of related photos walks like one. |
 | **Not interested** | Actually works and keeps working: it suppresses that clip *and its near-duplicates*, leaves the running reel immediately, and teaches the taste blend against its kind (category, person, folder) so siblings sink too. It travels with your data. |
 | **Portability** | Your human layer (names, favourites, history, taught lessons) exports as one file. Wiping the app costs you nothing that matters. If you want the app's grouping outside the app, **mirror groups to storage**: pick a folder and every shelf is copied into real folders (copy-only, resumable, never moves or deletes). |
 
@@ -105,7 +106,8 @@ app/src/main/java/com/brain/gallery/
     ├── organize/  Library, groups, search, spotlight, Brain screen
     ├── feed/      Vertical reels (single shared ExoPlayer)
     ├── tune/      For You presets + the ranking weights, as sliders
-    ├── glass/     The design system: layered-translucency chrome & widgets
+    ├── glass/     The design system: layered-translucency chrome & widgets,
+    │              plus the shared press language (GlassPress)
     ├── components/Thumbnails, action sheets, animated hearts, hero transitions
     └── theme/     Colour, type, motion tokens
 ```
