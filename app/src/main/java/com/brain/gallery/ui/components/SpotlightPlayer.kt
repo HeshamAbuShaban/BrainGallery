@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -175,6 +176,27 @@ fun SpotlightPlayer(
                     size = 22.dp,
                     tapTarget = 38.dp
                 )
+                // Wide clips deserve the whole screen; the orientation goes
+                // back the moment the spotlight closes.
+                val activity = ctx.findActivity()
+                var landscape by remember { mutableStateOf(false) }
+                DisposableEffect(Unit) {
+                    onDispose {
+                        activity?.requestedOrientation =
+                            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    }
+                }
+                IconButton(onClick = {
+                    landscape = !landscape
+                    activity?.requestedOrientation = if (landscape)
+                        android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    else
+                        android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Default.ScreenRotation,
+                        stringResource(R.string.action_rotate), tint = Color.White,
+                        modifier = Modifier.size(20.dp))
+                }
                 IconButton(onClick = { ShareHelper.share(ctx, video) },
                     modifier = Modifier.size(38.dp)) {
                     Icon(Icons.Default.Share, stringResource(R.string.action_share), tint = Color.White,
@@ -310,3 +332,10 @@ fun SpotlightPlayer(
     }
 }
 
+
+/** The Activity behind a Compose context, through any wrapper. */
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
+}

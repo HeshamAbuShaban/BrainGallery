@@ -20,6 +20,7 @@
     <string name="action_unfavorite">Unfavorite</string>
     <string name="action_previous">Previous</string>
     <string name="action_next">Next</string>
+    <string name="action_rotate">Watch in landscape</string>
     <string name="action_grow_from_this">Grow from this</string>
     <string name="library_actions">Library actions</string>
     <string name="group_actions">Group actions</string>
