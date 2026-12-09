@@ -126,22 +126,27 @@ fun FavButton(
     val resolvedDescription = contentDescription ?: stringResource(
         if (favorite) R.string.action_unfavorite else R.string.action_favorite)
     val haptics = LocalHapticFeedback.current
+    val toggle = {
+        haptics.performHapticFeedback(
+            if (favorite) HapticFeedbackType.TextHandleMove
+            else HapticFeedbackType.LongPress
+        )
+        onToggle(!favorite)
+    }
     IconButton(
-        onClick = {
-            haptics.performHapticFeedback(
-                if (favorite) HapticFeedbackType.TextHandleMove
-                else HapticFeedbackType.LongPress
-            )
-            onToggle(!favorite)
-        },
-        modifier = modifier.size(tapTarget)
+        onClick = toggle,
+        modifier = modifier
+            .size(tapTarget)
+            .namedButton(resolvedDescription, onClick = toggle)
     ) {
         FavIcon(
             favorite = favorite,
             size = size,
             activeColor = activeColor,
             tint = tint,
-            contentDescription = resolvedDescription
+            // The button speaks for the icon; a second name here would be a
+            // duplicate announcement.
+            contentDescription = null
         )
     }
 }

@@ -78,6 +78,7 @@ import coil.compose.AsyncImage
 import com.brain.gallery.R
 import com.brain.gallery.data.local.PhotoEntity
 import com.brain.gallery.ui.components.FavButton
+import com.brain.gallery.ui.components.namedButton
 import com.brain.gallery.ui.components.ShimmerBar
 import com.brain.gallery.ui.glass.Glass
 import com.brain.gallery.ui.glass.glass
@@ -382,9 +383,10 @@ fun PhotoViewer(
             IconButton(onClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClose()
-            }, modifier = Modifier.glass(CircleShape, Glass.pane(Accent)).size(38.dp)) {
+            }, modifier = Modifier.glass(CircleShape, Glass.pane(Accent)).size(38.dp)
+                .namedButton(stringResource(R.string.action_close), onClick = onClose)) {
                 Icon(Icons.Default.Close,
-                    stringResource(R.string.action_close), tint = Text1, modifier = Modifier.size(18.dp))
+                    null, tint = Text1, modifier = Modifier.size(18.dp))
             }
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End) {
@@ -485,16 +487,19 @@ fun PhotoViewer(
                 IconButton(onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     onDelete()
-                }, modifier = Modifier.glass(CircleShape, Glass.pane(Accent)).size(46.dp)) {
+                }, modifier = Modifier.glass(CircleShape, Glass.pane(Accent)).size(46.dp)
+                    .namedButton(stringResource(R.string.action_delete), onClick = onDelete)) {
                     Icon(Icons.Default.Delete,
-                        stringResource(R.string.action_delete), tint = Text1, modifier = Modifier.size(22.dp))
+                        null, tint = Text1, modifier = Modifier.size(22.dp))
                 }
                 IconButton(onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     sharePhoto(ctx, photo)
-                }, modifier = Modifier.glass(CircleShape, Glass.pane(Accent)).size(46.dp)) {
+                }, modifier = Modifier.glass(CircleShape, Glass.pane(Accent)).size(46.dp)
+                    .namedButton(stringResource(R.string.action_share),
+                        onClick = { sharePhoto(ctx, photo) })) {
                     Icon(Icons.Default.Share,
-                        stringResource(R.string.action_share), tint = Text1, modifier = Modifier.size(22.dp))
+                        null, tint = Text1, modifier = Modifier.size(22.dp))
                 }
             }
         }
