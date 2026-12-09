@@ -79,4 +79,25 @@ class FavoritePlannerTest {
         val result = CommandResult(LibraryCommand.SetFavorite(emptyList(), true), emptyList())
         assertEquals(CommandStatus.NO_OP, result.status)
     }
+
+    @Test
+    fun `a moved item counts as applied, an unsupported one never does`() {
+        val result = CommandResult(
+            LibraryCommand.AssignToGroup(listOf(video7, photo7), "Family"),
+            listOf(
+                ItemOutcome.Reassigned(video7, "", "Family"),
+                ItemOutcome.Unsupported(photo7, "groups are video shelves today")
+            )
+        )
+        assertEquals(1, result.applied)
+        assertEquals(1, result.unsupported)
+        assertEquals(CommandStatus.PARTIAL, result.status)
+    }
+
+    @Test
+    fun `a hidden item counts as applied`() {
+        val result = CommandResult(
+            LibraryCommand.Hide(listOf(video7)), listOf(ItemOutcome.Hidden(video7)))
+        assertEquals(CommandStatus.APPLIED, result.status)
+    }
 }

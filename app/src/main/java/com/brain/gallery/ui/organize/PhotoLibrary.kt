@@ -446,7 +446,7 @@ fun PhotoViewer(
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(),
+            Row(Modifier.fillMaxWidth().padding(bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(
                     28.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically) {

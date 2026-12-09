@@ -270,20 +270,17 @@ class OrganizeViewModel @Inject constructor(
 
     /** "Hide this group": suppress every clip in it, now and for good. */
     fun hideGroup(g: com.brain.gallery.domain.organize.SmartGroup) {
-        viewModelScope.launch(Dispatchers.IO) {
-            g.videos.forEach {
-                db.supportDao().addNotInterested(
-                    com.brain.gallery.data.local.NotInterestedEntity(it.id, System.currentTimeMillis())
-                )
-            }
-        }
+        hideRefs(g.videos.map { MediaRef(MediaType.VIDEO, it.id) })
     }
 
     fun markNotInterested(videoId: Long) {
+        hideRefs(listOf(MediaRef(MediaType.VIDEO, videoId)))
+    }
+
+    private fun hideRefs(refs: List<MediaRef>) {
+        if (refs.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
-            db.supportDao().addNotInterested(
-                com.brain.gallery.data.local.NotInterestedEntity(videoId, System.currentTimeMillis())
-            )
+            _lastResult.value = executor.execute(LibraryCommand.Hide(refs))
         }
     }
 
@@ -347,18 +344,22 @@ class OrganizeViewModel @Inject constructor(
     fun dismissResult() { _lastResult.value = null }
 
     /** Move the current selection into [group]; empty string hands them back. */
-    fun moveSelectionToGroup(group: String) {
-        val ids = _selection.value.toList()
-        moveIdsToGroup(ids, group)
-    }
+    fun moveSelectionToGroup(group: String) =
+        moveRefsToGroup(_pickedRefs.value.toList(), group)
 
     /** Move an explicit set of clips, then clear anything that was ticked. */
-    fun moveIdsToGroup(ids: List<Long>, group: String) {
-        if (ids.isEmpty()) return
+    fun moveIdsToGroup(ids: List<Long>, group: String) =
+        moveRefsToGroup(ids.map { MediaRef(MediaType.VIDEO, it) }, group)
+
+    private fun moveRefsToGroup(refs: List<MediaRef>, group: String) {
+        if (refs.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
-            db.videoDao().setManualGroup(ids, group.trim())
-            db.supportDao().clearSelection()
-            refreshProsody()
+            val result = executor.execute(LibraryCommand.AssignToGroup(refs, group))
+            _lastResult.value = result
+            if (result.applied > 0) {
+                db.supportDao().clearSelection()
+                refreshProsody()
+            }
         }
     }
 
@@ -453,22 +454,24 @@ class OrganizeViewModel @Inject constructor(
 
     /** Create a shelf and drop the selection straight into it, one gesture. */
     fun moveSelectionToNewAlbum(name: String) {
-        val ids = _selection.value.toList()
+        val refs = _pickedRefs.value.toList()
         val clean = name.trim()
-        if (ids.isEmpty() || clean.isEmpty()) return
-        viewModelScope.launch {
+        if (refs.isEmpty() || clean.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
             val id = db.supportDao().insertAlbum(clean, System.currentTimeMillis())
-            db.supportDao().assignToAlbum(ids, id)
-            _selection.value = emptySet()
+            val result = executor.execute(LibraryCommand.AssignToAlbum(refs, id))
+            _lastResult.value = result
+            if (result.applied > 0) db.supportDao().clearSelection()
         }
     }
 
     fun moveSelectionToAlbum(albumId: Long) {
-        val ids = _selection.value.toList()
-        if (ids.isEmpty()) return
-        viewModelScope.launch {
-            db.supportDao().assignToAlbum(ids, albumId)
-            _selection.value = emptySet()
+        val refs = _pickedRefs.value.toList()
+        if (refs.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = executor.execute(LibraryCommand.AssignToAlbum(refs, albumId))
+            _lastResult.value = result
+            if (result.applied > 0) db.supportDao().clearSelection()
         }
     }
 
@@ -567,23 +570,10 @@ class OrganizeViewModel @Inject constructor(
     /** Repair: send a wrongly-clustered video to the right person (or a new one). */
     fun moveVideoToPerson(videoId: Long, targetPersonId: Int) {
         viewModelScope.launch(Dispatchers.IO) {
-            val vectors = db.personDao().vectorsForVideo(videoId)
-            if (vectors.isEmpty()) {
-                // Nothing to re-point: still record the decision, otherwise the
-                // tap looks broken. The clip joins the person's group by id.
-                if (targetPersonId >= 0) db.videoDao().setPerson(videoId, targetPersonId)
-                return@launch
-            }
-            val target = if (targetPersonId >= 0) targetPersonId else {
-                db.personDao().insertPerson(
-                    com.brain.gallery.data.local.PersonEntity(createdAt = System.currentTimeMillis())
-                ).toInt()
-            }
-            for (v in vectors) db.personDao().assignVector(v.id, target)
-            db.videoDao().setPerson(videoId, target)
-            // Hand-placing a clip is a statement about identity: verified.
-            db.personDao().verify(target)
-            indexer.rebuildVideoIds(listOf(videoId))
+            val result = executor.execute(LibraryCommand.AssignToPerson(
+                listOf(MediaRef(MediaType.VIDEO, videoId)), targetPersonId))
+            _lastResult.value = result
+            if (result.applied > 0) indexer.rebuildVideoIds(listOf(videoId))
         }
     }
 

@@ -87,6 +87,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.brain.gallery.R
 import com.brain.gallery.data.local.PersonEntity
 import com.brain.gallery.domain.organize.Album
+import com.brain.gallery.domain.library.CommandResult
+import com.brain.gallery.domain.library.LibraryCommand
 import com.brain.gallery.domain.organize.fmtSize
 import com.brain.gallery.domain.organize.GroupKind
 import com.brain.gallery.domain.organize.SmartGroup
@@ -426,6 +428,31 @@ fun OrganizeScreen(
             onNewAlbumAndMove = { vm.moveSelectionToNewAlbum(it) },
             onClear = { vm.clearPicks() })
     }
+    // One line for whatever just happened: every verb answers with counts,
+    // so an action can never look like it silently did nothing.
+    val lastResult by vm.lastResult.collectAsState()
+    LaunchedEffect(lastResult) {
+        if (lastResult != null) {
+            delay(4500)
+            vm.dismissResult()
+        }
+    }
+    lastResult?.let { r ->
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            Row(
+                Modifier.padding(bottom = glassReserve() + 66.dp)
+                    .glass(RoundedCornerShape(18.dp), Glass.raised(Accent))
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(summarizeCommand(r), color = Text1, fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(10.dp))
+                Text("OK", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { vm.dismissResult() }.padding(4.dp))
+            }
+        }
+    }
     if (newAlbumOpen) {
         RenameGroupDialog(
             initial = "",
@@ -502,8 +529,31 @@ fun OrganizeScreen(
     }
 }
 
-/** 1328 -> "1.3k": stat numerals stay oversized and never fight their tile. */
-internal fun fmtCount(n: Int): String = when {
+/**
+ * One human line for a command's verdict. A partial run never reads as
+ * success: what did not happen is always spelled out.
+ */
+private fun summarizeCommand(r: CommandResult): String {
+    val head = when (val c = r.command) {
+        is LibraryCommand.SetFavorite ->
+            if (c.favorite) "${r.applied} marked favorite" else "${r.applied} unmarked"
+        is LibraryCommand.AssignToGroup ->
+            if (c.group.isBlank()) "Handed ${r.applied} back to the brain"
+            else "Moved ${r.applied} to ${c.group}"
+        is LibraryCommand.AssignToAlbum -> "Put ${r.applied} in the album"
+        is LibraryCommand.AssignToPerson -> "Moved ${r.applied} to a person"
+        is LibraryCommand.Hide -> "Hid ${r.applied} from the reel"
+    }
+    val rest = buildList {
+        if (r.unchanged > 0) add("${r.unchanged} unchanged")
+        if (r.missing > 0) add("${r.missing} gone")
+        if (r.unsupported > 0) add("${r.unsupported} not supported")
+        if (r.failed > 0) add("${r.failed} failed")
+    }
+    return if (rest.isEmpty()) head else "$head · ${rest.joinToString(" · ")}"
+}
+
+/** 1328 -> "1.3k": stat numerals stay oversized and never fight their tile. */internal fun fmtCount(n: Int): String = when {
     n >= 10_000 -> (n / 1000).toString() + "k"
     n >= 1_000 -> {
         val tenths = n / 100
