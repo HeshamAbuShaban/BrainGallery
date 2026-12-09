@@ -4,9 +4,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +33,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
@@ -113,12 +116,15 @@ private val dayFormat = SimpleDateFormat("d MMMM yyyy", Locale.getDefault())
  * The count and the chips live inside the grid now. They used to be a fixed
  * lid over a grid that already had one, and the lid never moved.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PhotoLibrary(
     photos: List<PhotoEntity>,
     pending: Int,
     onOpen: (PhotoEntity) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pickedIds: Set<Long> = emptySet(),
+    onTogglePick: (PhotoEntity) -> Unit = {}
 ) {
     val haptics = LocalHapticFeedback.current
     var folder by remember { mutableStateOf<String?>(null) }
@@ -244,15 +250,31 @@ fun PhotoLibrary(
                         modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
                 }
                 items(list, key = { "p_${it.id}" }) { p ->
-                    AsyncImage(
-                        model = p.uri,
-                        contentDescription = p.displayName,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .aspectRatio(1f)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onOpen(p) }
-                    )
+                    val isPicked = p.id in pickedIds
+                    val cell = RoundedCornerShape(8.dp)
+                    Box(Modifier.aspectRatio(1f).clip(cell)) {
+                        AsyncImage(
+                            model = p.uri,
+                            contentDescription = p.displayName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                                .combinedClickable(
+                                    onClick = { onOpen(p) },
+                                    onLongClick = {
+                                        haptics.performHapticFeedback(
+                                            HapticFeedbackType.LongPress)
+                                        onTogglePick(p)
+                                    })
+                        )
+                        if (isPicked) {
+                            Box(Modifier.fillMaxSize()
+                                .background(Accent.copy(alpha = 0.35f))
+                                .border(2.dp, Accent, cell))
+                            Icon(Icons.Default.CheckCircle, null, tint = Color.White,
+                                modifier = Modifier.align(Alignment.TopEnd)
+                                    .padding(5.dp).size(18.dp))
+                        }
+                    }
                 }
             }
     }

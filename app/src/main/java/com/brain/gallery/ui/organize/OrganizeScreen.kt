@@ -89,6 +89,8 @@ import com.brain.gallery.data.local.PersonEntity
 import com.brain.gallery.domain.organize.Album
 import com.brain.gallery.domain.library.CommandResult
 import com.brain.gallery.domain.library.LibraryCommand
+import com.brain.gallery.domain.library.MediaRef
+import com.brain.gallery.domain.library.MediaType
 import com.brain.gallery.domain.organize.fmtSize
 import com.brain.gallery.domain.organize.GroupKind
 import com.brain.gallery.domain.organize.SmartGroup
@@ -135,6 +137,7 @@ fun OrganizeScreen(
     val photos by vm.photos.collectAsState()
     val photoPending by vm.photoPending.collectAsState()
     val picked by vm.selection.collectAsState()
+    val pickedRefs by vm.pickedRefs.collectAsState()
     val viewingPhoto by vm.viewingPhoto.collectAsState()
     var newAlbumOpen by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -249,7 +252,10 @@ fun OrganizeScreen(
                     photos = photos,
                     pending = photoPending,
                     onOpen = { vm.openPhoto(it) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    pickedIds = pickedRefs.filter { it.type == MediaType.PHOTO }
+                        .map { it.id }.toSet(),
+                    onTogglePick = { vm.togglePick(MediaRef(MediaType.PHOTO, it.id)) }
                 )
             } else {
                 // One grid owns everything that moves: stats, the shelf and
@@ -420,9 +426,10 @@ fun OrganizeScreen(
     }
     if (selecting) {
         SelectionBar(
-            count = picked.size,
+            count = pickedRefs.size,
             groups = vm.groupChoices,
             albums = albums,
+            onFavorite = { vm.setFavorite(pickedRefs.toList(), true) },
             onMove = { vm.moveSelectionToGroup(it) },
             onMoveToAlbum = { vm.moveSelectionToAlbum(it) },
             onNewAlbumAndMove = { vm.moveSelectionToNewAlbum(it) },
@@ -736,6 +743,7 @@ private fun SelectionBar(
     count: Int,
     groups: List<String>,
     albums: List<Album>,
+    onFavorite: () -> Unit,
     onMove: (String) -> Unit,
     onMoveToAlbum: (Long) -> Unit,
     onNewAlbumAndMove: (String) -> Unit,
@@ -758,17 +766,23 @@ private fun SelectionBar(
         ) {
             Text("$count selected", color = Text1, fontSize = 13.5.sp,
                 fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("Favorite", color = Pink, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onFavorite() }
+                    .padding(horizontal = 10.dp, vertical = 7.dp))
+            Spacer(Modifier.width(2.dp))
             Text("Move to", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(14.dp))
                     .clickable { open = true }
-                    .padding(horizontal = 12.dp, vertical = 7.dp))
-            Spacer(Modifier.width(6.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp))
+            Spacer(Modifier.width(2.dp))
             Text("Album", color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(14.dp))
                     .clickable { albumOpen = true }
-                    .padding(horizontal = 12.dp, vertical = 7.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp))
             Spacer(Modifier.width(6.dp))
             Text("Clear", color = Text2, fontSize = 13.sp,
                 modifier = Modifier
