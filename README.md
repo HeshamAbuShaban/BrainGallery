@@ -25,7 +25,7 @@ become one query.
 | Capability | How |
 |---|---|
 | **People** | On-device face detection + MobileFaceNet identity embeddings, clustered by max-similarity into named people. Smiles ranked first. Every person gets a distinct stable label ("Person N") until a real name is known. |
-| **Identity you can correct** | Multi-vector per person, an ambiguity gate that asks instead of guessing, bimodality detection ("might be two people"), plus merge / split / rename — and your corrections stick: a dismissed warning and a split-out clip are *remembered*, so the engine never quietly undoes you. Fragmentation is repaired in one bounded pass (strongest pairs first, one merge per person per run, never a chain), and a cluster that swallowed everyone is split back by evidence across rescans. |
+| **Identity you can correct** | Multi-vector per person, an ambiguity gate that asks instead of guessing, bimodality detection ("might be two people"), plus merge / split / rename — and your corrections stick: a dismissed warning and a split-out clip are *remembered*, so the engine never quietly undoes you. Fragmentation is repaired in one bounded pass (strongest pairs first, one merge per person per run, never a chain), and a cluster that swallowed everyone is split back by evidence, round after round inside one run until nothing more is provable. |
 | **Names from context** | Folder and filename tokens shared across a person's clips propose a real name. Folder words outrank file words, a single clip can never name someone, and container words, dates, animals, objects and insults are refused outright — an Arabic name is folded only for matching and shown in its own spelling. |
 | **Duplicates** | dHash fingerprints + Brenner sharpness + keeper rules (sharpest → highest-res → most-watched). One tap frees the megabytes, with system consent. |
 | **Events** | Bursts of clips clustered globally by time — a trip shot on Camera and forwarded through WhatsApp is one event, not two. A quiet gap (12 h) or a 3-day span ends a burst, so a steady stream can never chain into one endless "event". |
@@ -90,8 +90,9 @@ app/src/main/java/com/brain/gallery/
 │   ├── brain/     L0 / L1a / L1b analyzers (sensors)
 │   ├── vision/    dHash, Brenner sharpness, faces, identity embeddings, frames
 │   ├── service/   Foreground indexer (VLC-style, progress notification)
-│   ├── library/   The one library-verb executor (typed refs, desired state,
-│   │              per-item outcomes inside one Room transaction)
+│   ├── library/   The one library-verb executor (favorite, shelf, album,
+│   │              person, hide): typed refs, desired state, per-item
+│   │              outcomes inside one Room transaction
 │   ├── portability/ MemoryBundle export/import · GroupMirror (SAF, copy-only)
 │   └── local/     Room: videos, photos, watch events, persons, face vectors
 ├── engine/        Portable core: ClusterMath, DuplicateFinder, SimilarFinder,

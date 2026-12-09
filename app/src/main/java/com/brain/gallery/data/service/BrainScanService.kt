@@ -304,8 +304,16 @@ class BrainScanService : LifecycleService() {
         val merged = consolidator.consolidate(cfg.mergeSim)
         db.personDao().deleteEmptyPersons()
         // The other failure mode: a cluster that swallowed everyone. Split it
-        // back, conservatively, before adopting anything into it.
-        val repaired = repairer.repair()
+        // back, conservatively, then let the splitter re-judge what is left:
+        // one run should leave the library settled, not need a manual rescan
+        // per round. Capped, and it stops the moment nothing more is provable.
+        var repaired = 0
+        for (round in 0 until 3) {
+            val n = repairer.repair()
+            repaired += n
+            if (n == 0) break
+            splitter.scanAll(cfg.splitSensitivity)
+        }
         Log.i(TAG, "identity repaired=$repaired")
         val adopted = consolidator.adoptUnassigned(cfg.matchSim.coerceAtLeast(0.45f))
         syncDenormalisedPersons()
